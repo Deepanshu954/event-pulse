@@ -8,7 +8,7 @@
   - Implement `src/lib/apiClient.ts` (injects memory JWT, queues concurrent 401 refreshes via single promise mutex, normalizes RFC 7807 `ProblemDetail`), `useAuthStore` (Zustand), `ProtectedRoute` / `AdminRoute`, `LoginPage` & `RegisterPage` (React Hook Form + Zod + demo quick-fill helpers).
   - Write Vitest + RTL + MSW tests for Login & Register validation, error states, and auth redirect.
 
-- [ ] **F3: Upcoming Events Dashboard, Search/Filter Toolbar & Atomic Book Tickets Modal**
+- [x] **F3: Upcoming Events Dashboard, Search/Filter Toolbar & Atomic Book Tickets Modal**
   - Implement `EventsDashboardPage`, `EventFilterBar` (URL-synced `useSearchParams` for name, venue, category, dateFrom/dateTo, minPrice/maxPrice), `EventCard` (inventory progress bar, disabled Book button when sold out or started), and `BookTicketsModal` (integer ticket stepper, live total price calculation, instant TanStack Query cache invalidation + toast).
   - Write Vitest + RTL + MSW tests covering event rendering, filtering, sold-out/started disabled buttons, and booking flow.
 
