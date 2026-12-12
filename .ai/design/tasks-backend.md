@@ -7,7 +7,7 @@ Every task MUST follow **Red (failing test commit) -> Green (implementation comm
   - Add `BaseEntity`, `ClockConfig`, `TraceIdFilter`, domain exceptions (`ResourceNotFoundException`, `BusinessConflictException`, `ForbiddenOperationException`), and `GlobalExceptionHandler` (`@RestControllerAdvice` RFC 7807 `ProblemDetail`).
   - Write `EventPulseApplicationTests` + `GlobalExceptionHandlerTest` verifying context load with PostgreSQL Testcontainers & ProblemDetail format.
 
-- [ ] **B2: Flyway Schema Migration (`V1__init_schema.sql`) & Schema Integrity Verification**
+- [x] **B2: Flyway Schema Migration (`V1__init_schema.sql`) & Schema Integrity Verification**
   - Write `V1__init_schema.sql` defining `users`, `refresh_tokens`, `events`, `bookings`, partial unique indexes (`uq_users_email_lower`, `uq_events_active_code`), search composite indexes, and `CHECK` constraints.
   - Verify via `@SpringBootTest` / Testcontainers PostgreSQL schema validation (`ddl-auto: validate`).
 
