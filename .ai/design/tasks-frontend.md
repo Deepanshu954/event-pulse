@@ -20,5 +20,5 @@
   - Implement `AdminDashboardPage` (`ADMIN` role guarded), `AdminEventTable` (upcoming/all toggle), `EventFormModal` (Zod validated), `AddSeatsModal` (`+10/+25/+50/+100` quick presets + custom input), and `DeleteEventModal`.
   - Write Vitest + RTL + MSW tests covering admin CRUD, add-seats modal, and role access guards.
 
-- [ ] **F6: App Shell, ErrorBoundary, Lazy Code Splitting & Build/Lint/Test Verification**
+- [x] **F6: App Shell, ErrorBoundary, Lazy Code Splitting & Build/Lint/Test Verification**
   - Wire `React.lazy` + `<Suspense>` route splitting, responsive `Navbar`, `404`/`403` fallback pages, verify `tsc --noEmit`, `npm run build`, `npm run lint`, and `npm test -- --coverage`.
