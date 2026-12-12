@@ -1,0 +1,71 @@
+package com.eventpulse.modules.event.domain;
+
+import com.eventpulse.common.exception.BusinessConflictException;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class EventTest {
+
+    @Test
+    void normalizesEventCodeAndManagesSeatCapacityInvariants() {
+        OffsetDateTime eventDate = OffsetDateTime.of(2027, 1, 15, 19, 0, 0, 0, ZoneOffset.UTC);
+        Event event = new Event(
+                " evt-jazz-27 ",
+                "Midnight Jazz",
+                "Live Quartet",
+                "Blue Note Hall",
+                EventCategory.CONCERT,
+                eventDate,
+                new BigDecimal("49.50"),
+                100,
+                UUID.randomUUID()
+        );
+
+        assertThat(event.getEventCode()).isEqualTo("EVT-JAZZ-27");
+        assertThat(event.getSeatsAvailable()).isEqualTo(100);
+        assertThat(event.getTotalSeats()).isEqualTo(100);
+
+        event.reserveSeats(4);
+        assertThat(event.getSeatsAvailable()).isEqualTo(96);
+
+        event.releaseSeats(2);
+        assertThat(event.getSeatsAvailable()).isEqualTo(98);
+
+        event.addSeats(20);
+        assertThat(event.getSeatsAvailable()).isEqualTo(118);
+        assertThat(event.getTotalSeats()).isEqualTo(120);
+    }
+
+    @Test
+    void rejectsOversellingOrNegativeSeatOperations() {
+        OffsetDateTime eventDate = OffsetDateTime.of(2027, 1, 15, 19, 0, 0, 0, ZoneOffset.UTC);
+        Event event = new Event(
+                "EVT-CONF-1",
+                "Craft Conf",
+                null,
+                "Pune Hub",
+                EventCategory.CONFERENCE,
+                eventDate,
+                new BigDecimal("199.00"),
+                5,
+                UUID.randomUUID()
+        );
+
+        assertThatThrownBy(() -> event.reserveSeats(6))
+                .isInstanceOf(BusinessConflictException.class)
+                .hasMessageContaining("Only 5 seat");
+        assertThat(event.getSeatsAvailable()).isEqualTo(5);
+
+        assertThatThrownBy(() -> event.reserveSeats(0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> event.addSeats(0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}
