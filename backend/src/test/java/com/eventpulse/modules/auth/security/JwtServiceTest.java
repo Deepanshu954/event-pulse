@@ -1,0 +1,56 @@
+package com.eventpulse.modules.auth.security;
+
+import com.eventpulse.modules.auth.domain.Role;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class JwtServiceTest {
+
+    private static final String TEST_SECRET =
+            "test-jwt-secret-key-must-be-at-least-64-characters-long-for-hs256-signing-2026";
+
+    @Test
+    void generatesAndParsesValidJwtToken() {
+        Instant now = Instant.parse("2026-12-12T10:00:00Z");
+        Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);
+        JwtService jwtService = new JwtService(TEST_SECRET, 900, fixedClock);
+
+        UUID userId = UUID.randomUUID();
+        String token = jwtService.generateAccessToken(userId, "alice@eventpulse.dev", "Alice", Role.USER);
+
+        var parsed = jwtService.parseAndValidate(token);
+        assertThat(parsed).isPresent();
+        assertThat(parsed.get().id()).isEqualTo(userId);
+        assertThat(parsed.get().email()).isEqualTo("alice@eventpulse.dev");
+        assertThat(parsed.get().fullName()).isEqualTo("Alice");
+        assertThat(parsed.get().role()).isEqualTo(Role.USER);
+    }
+
+    @Test
+    void rejectsExpiredJwtToken() {
+        Instant issuedAt = Instant.parse("2026-12-12T10:00:00Z");
+        JwtService issuer = new JwtService(TEST_SECRET, 900, Clock.fixed(issuedAt, ZoneOffset.UTC));
+        String token = issuer.generateAccessToken(UUID.randomUUID(), "alice@eventpulse.dev", "Alice", Role.USER);
+
+        Clock laterClock = Clock.fixed(issuedAt.plusSeconds(905), ZoneOffset.UTC);
+        JwtService validator = new JwtService(TEST_SECRET, 900, laterClock);
+
+        assertThat(validator.parseAndValidate(token)).isEmpty();
+    }
+
+    @Test
+    void rejectsTamperedOrInvalidJwtToken() {
+        JwtService jwtService = new JwtService(TEST_SECRET, 900, Clock.systemUTC());
+        String token = jwtService.generateAccessToken(UUID.randomUUID(), "alice@eventpulse.dev", "Alice", Role.ADMIN);
+        String tampered = token.substring(0, token.length() - 4) + "abcd";
+
+        assertThat(jwtService.parseAndValidate(tampered)).isEmpty();
+        assertThat(jwtService.parseAndValidate("not.a.jwt")).isEmpty();
+    }
+}
