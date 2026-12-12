@@ -37,6 +37,6 @@ Every task MUST follow **Red (failing test commit) -> Green (implementation comm
   - **Red**: Unit tests + `@WebMvcTest` covering `GET /api/bookings/me` isolation (only current user's bookings), valid cancellation returning seats atomically to `Event`, ownership violation (`403` when user B cancels user A's booking), post-start cancellation rejection (`409`), double-cancellation rejection (`409`).
   - **Green**: Implement `getMyBookings` and `cancelBooking` with `PESSIMISTIC_WRITE` on `Event`.
 
-- [ ] **B9: End-to-End Integration, Concurrency Stress Test & Demo Data Initializer**
+- [x] **B9: End-to-End Integration, Concurrency Stress Test & Demo Data Initializer**
   - **Red -> Green**: Write `EventBookingConcurrencyIT` using `@SpringBootTest` + `@Testcontainers` PostgreSQL (`postgres:16-alpine`) firing 12 concurrent threads for 3 remaining seats (asserting exactly 3 succeed, 9 fail cleanly with `409`, `seatsAvailable == 0`, total booked tickets == 3) + full end-to-end API journey IT (Admin creates event -> User searches -> User books -> User cancels -> Admin adds seats -> Admin deletes event).
   - Add idempotent `DemoDataInitializer` (`app.seed.enabled`) + OpenAPI config + JaCoCo verification (`>= 80%` service/controller, `>= 90%` security).
