@@ -2,7 +2,7 @@
 
 Every task MUST follow **Red (failing test commit) -> Green (implementation commit) -> Refactor (optional cleanup commit)** with `Co-authored-by:` trailers.
 
-- [ ] **B1: Project Scaffold, PostgreSQL Testcontainers Base & RFC 7807 Error Foundation**
+- [x] **B1: Project Scaffold, PostgreSQL Testcontainers Base & RFC 7807 Error Foundation**
   - Create Maven wrapper (`./mvnw`), `pom.xml` (Spring Boot 3.5.16, Web, JPA, Security, Validation, Actuator, Prometheus, Flyway, PostgreSQL, springdoc-openapi, jjwt 0.12.6, Testcontainers, JaCoCo, ByteBuddy 1.18.17), `application.yml`, `application-dev.yml`, `application-test.yml`.
   - Add `BaseEntity`, `ClockConfig`, `TraceIdFilter`, domain exceptions (`ResourceNotFoundException`, `BusinessConflictException`, `ForbiddenOperationException`), and `GlobalExceptionHandler` (`@RestControllerAdvice` RFC 7807 `ProblemDetail`).
   - Write `EventPulseApplicationTests` + `GlobalExceptionHandlerTest` verifying context load with PostgreSQL Testcontainers & ProblemDetail format.
