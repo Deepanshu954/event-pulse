@@ -1,15 +1,22 @@
 package com.eventpulse.modules.event.controller;
 
+import com.eventpulse.common.dto.PageResponse;
 import com.eventpulse.modules.auth.security.AuthenticatedUser;
+import com.eventpulse.modules.event.domain.EventCategory;
 import com.eventpulse.modules.event.dto.AddSeatsRequest;
 import com.eventpulse.modules.event.dto.CreateEventRequest;
 import com.eventpulse.modules.event.dto.EventResponse;
+import com.eventpulse.modules.event.dto.EventSearchCriteria;
 import com.eventpulse.modules.event.dto.UpdateEventRequest;
 import com.eventpulse.modules.event.service.EventService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,8 +28,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @RestController
@@ -46,6 +56,32 @@ public class EventController {
     ) {
         EventResponse created = eventService.createEvent(request, currentUser.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @GetMapping
+    @Operation(summary = "List all upcoming events")
+    public ResponseEntity<PageResponse<EventResponse>> listUpcomingEvents(
+            @PageableDefault(size = 12, sort = "eventDateTime", direction = Sort.Direction.ASC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(eventService.listUpcomingEvents(pageable));
+    }
+
+    @GetMapping("/search")
+    @Operation(summary = "Search upcoming events by name, venue, category, date range, or price range")
+    public ResponseEntity<PageResponse<EventResponse>> searchEvents(
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String venue,
+            @RequestParam(required = false) EventCategory category,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime dateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime dateTo,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @PageableDefault(size = 12, sort = "eventDateTime", direction = Sort.Direction.ASC) Pageable pageable
+    ) {
+        EventSearchCriteria criteria = new EventSearchCriteria(
+                name, venue, category, dateFrom, dateTo, minPrice, maxPrice
+        );
+        return ResponseEntity.ok(eventService.searchUpcomingEvents(criteria, pageable));
     }
 
     @GetMapping("/{id}")

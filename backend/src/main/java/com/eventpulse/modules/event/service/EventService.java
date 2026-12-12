@@ -7,9 +7,11 @@ import com.eventpulse.modules.event.domain.Event;
 import com.eventpulse.modules.event.dto.AddSeatsRequest;
 import com.eventpulse.modules.event.dto.CreateEventRequest;
 import com.eventpulse.modules.event.dto.EventResponse;
+import com.eventpulse.modules.event.dto.EventSearchCriteria;
 import com.eventpulse.modules.event.dto.UpdateEventRequest;
 import com.eventpulse.modules.event.mapper.EventMapper;
 import com.eventpulse.modules.event.repository.EventRepository;
+import com.eventpulse.modules.event.repository.EventSpecifications;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
@@ -69,6 +71,29 @@ public class EventService {
         Event event = eventRepository.findActiveById(eventId)
                 .orElseThrow(() -> new ResourceNotFoundException("Event not found."));
         return eventMapper.toResponse(event);
+    }
+
+    public PageResponse<EventResponse> listUpcomingEvents(Pageable pageable) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        return PageResponse.from(eventRepository.findAllUpcoming(now, pageable).map(eventMapper::toResponse));
+    }
+
+    public PageResponse<EventResponse> searchUpcomingEvents(EventSearchCriteria criteria, Pageable pageable) {
+        if (criteria != null) {
+            if (criteria.dateFrom() != null && criteria.dateTo() != null
+                    && criteria.dateFrom().isAfter(criteria.dateTo())) {
+                throw new IllegalArgumentException("dateFrom cannot be after dateTo.");
+            }
+            if (criteria.minPrice() != null && criteria.maxPrice() != null
+                    && criteria.minPrice().compareTo(criteria.maxPrice()) > 0) {
+                throw new IllegalArgumentException("minPrice cannot exceed maxPrice.");
+            }
+        }
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        return PageResponse.from(
+                eventRepository.findAll(EventSpecifications.searchUpcoming(criteria, now), pageable)
+                        .map(eventMapper::toResponse)
+        );
     }
 
     @Transactional(rollbackFor = Exception.class)

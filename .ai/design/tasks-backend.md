@@ -25,7 +25,7 @@ Every task MUST follow **Red (failing test commit) -> Green (implementation comm
   - **Green**: Implement `Event`, `EventCategory`, `EventRepository` (with `PESSIMISTIC_WRITE` lock method & lock timeout hint), `EventMapper`, `EventService`, `EventController`, `AdminEventController`, and DTOs.
   - **Refactor**: Clean domain mutation methods (`reserveSeats`, `releaseSeats`, `addSeats`, `markDeleted`).
 
-- [ ] **B6: Event Module — Upcoming Listing (`GET /api/events`) & Multi-Criteria Search (`GET /api/events/search`)**
+- [x] **B6: Event Module — Upcoming Listing (`GET /api/events`) & Multi-Criteria Search (`GET /api/events/search`)**
   - **Red**: `@DataJpaTest`/Testcontainers specification tests + `EventServiceTest` + `EventControllerTest` verifying upcoming-only filtering (`eventDateTime > now(clock)`), soft-deleted exclusion, and combined search filters (`name`, `venue`, `category`, `dateFrom`, `dateTo`, `minPrice`, `maxPrice`, invalid range validation).
   - **Green**: Implement `EventSpecifications`, search criteria DTO, pagination & sorting defaults.
 
