@@ -33,6 +33,8 @@ class AuthRateLimitFilterTest {
 
         MockHttpServletRequest blockedReq = new MockHttpServletRequest("POST", "/api/auth/login");
         blockedReq.setRemoteAddr("10.0.0.1");
+        // Spoofed X-Forwarded-For must not bypass remoteAddr rate limiting
+        blockedReq.addHeader("X-Forwarded-For", "192.0.2.99");
         MockHttpServletResponse blockedRes = new MockHttpServletResponse();
         filter.doFilter(blockedReq, blockedRes, chain);
 

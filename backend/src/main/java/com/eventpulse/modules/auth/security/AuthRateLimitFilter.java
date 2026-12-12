@@ -63,6 +63,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         String key = resolveClientIp(request) + ":" + request.getRequestURI();
         long currentEpochSecond = Instant.now(clock).getEpochSecond();
 
+        if (counters.size() > 5_000) {
+            counters.entrySet().removeIf(
+                    entry -> currentEpochSecond - entry.getValue().windowStart() >= windowSeconds
+            );
+        }
+
         WindowCounter updated = counters.compute(key, (k, existing) -> {
             if (existing == null || currentEpochSecond - existing.windowStart() >= windowSeconds) {
                 return new WindowCounter(currentEpochSecond, 1);
@@ -96,10 +102,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     }
 
     private String resolveClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
+        // Rely on request.getRemoteAddr() (rewritten safely only when behind trusted proxies via forward-headers-strategy)
         return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
 
