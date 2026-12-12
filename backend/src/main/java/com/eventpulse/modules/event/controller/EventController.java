@@ -16,7 +16,6 @@ import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -72,14 +71,22 @@ public class EventController {
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String venue,
             @RequestParam(required = false) EventCategory category,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime dateFrom,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime dateTo,
+            @RequestParam(required = false) String dateFrom,
+            @RequestParam(required = false) String dateTo,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
             @PageableDefault(size = 12, sort = "eventDateTime", direction = Sort.Direction.ASC) Pageable pageable
     ) {
+        OffsetDateTime parsedFrom = FlexibleDateTimeParser.parse(
+                dateFrom != null && !dateFrom.isBlank() ? dateFrom : startDate, false
+        );
+        OffsetDateTime parsedTo = FlexibleDateTimeParser.parse(
+                dateTo != null && !dateTo.isBlank() ? dateTo : endDate, true
+        );
         EventSearchCriteria criteria = new EventSearchCriteria(
-                name, venue, category, dateFrom, dateTo, minPrice, maxPrice
+                name, venue, category, parsedFrom, parsedTo, minPrice, maxPrice
         );
         return ResponseEntity.ok(eventService.searchUpcomingEvents(criteria, pageable));
     }

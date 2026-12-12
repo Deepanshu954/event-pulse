@@ -199,5 +199,12 @@ class EventControllerTest {
                         .with(authentication(authAs(Role.USER))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].name").value("Symphony Live"));
+
+        mockMvc.perform(get("/api/events/search")
+                        .param("dateFrom", "2026-12-20")
+                        .param("dateTo", "2026-12-30")
+                        .with(authentication(authAs(Role.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].eventCode").value("EVT-CON-1"));
     }
 }
