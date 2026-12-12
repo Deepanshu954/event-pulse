@@ -56,6 +56,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return buildProblem(HttpStatus.FORBIDDEN, "Forbidden", "forbidden", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(AccountLockedException.class)
+    public ResponseEntity<ProblemDetail> handleAccountLocked(AccountLockedException ex, HttpServletRequest request) {
+        ProblemDetail problem = buildProblem(
+                HttpStatus.LOCKED,
+                "Account Locked",
+                "account-locked",
+                ex.getMessage(),
+                request
+        );
+        return ResponseEntity.status(HttpStatus.LOCKED)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(problem);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
         return buildProblem(HttpStatus.BAD_REQUEST, "Invalid Request", "bad-request", ex.getMessage(), request);

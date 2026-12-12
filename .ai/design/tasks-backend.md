@@ -15,7 +15,7 @@ Every task MUST follow **Red (failing test commit) -> Green (implementation comm
   - **Red**: Unit tests for `JwtService` (claims, expiry, invalid/tampered token rejection) & `UserRepository` test.
   - **Green**: Implement `User`, `Role`, `RefreshToken`, `UserRepository`, `RefreshTokenRepository`, `AuthenticatedUser`, `JwtService`, `JwtAuthenticationFilter`, `AuthRateLimitFilter`, `SecurityConfig` (BCrypt strength 12, strict CORS, CSP/HSTS/nosniff/DENY headers, `/actuator/health/**` open, `/actuator/prometheus` admin-only).
 
-- [ ] **B4: Auth Module — Register, Login, Refresh, Logout, Lockout & `/api/auth/me`**
+- [x] **B4: Auth Module — Register, Login, Refresh, Logout, Lockout & `/api/auth/me`**
   - **Red**: Unit tests (`AuthServiceTest`) covering duplicate email (`409`), role forced to `USER`, bad credentials (`401` uniform), 5-attempt lockout (`423`/`429`), refresh rotation & reuse theft revocation; `@WebMvcTest` (`AuthControllerTest`) covering validation `400` and cookie headers.
   - **Green**: Implement `AuthService`, `AuthController`, DTO records (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserSummaryResponse`).
   - **Refactor**: Extract cookie builder & token hashing helpers cleanly.

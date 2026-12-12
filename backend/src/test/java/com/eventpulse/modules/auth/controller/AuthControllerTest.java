@@ -106,19 +106,24 @@ class AuthControllerTest {
     }
 
     @Test
-    void loginReturns401OnBadCredentialsAnd423WhenLocked() throws Exception {
+    void loginReturns401OnBadCredentials() throws Exception {
         when(authService.login(any())).thenThrow(new BadCredentialsException("Invalid email or password."));
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"alice@example.com\",\"password\":\"wrong\"}"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
 
+    @Test
+    void loginReturns423WhenAccountLocked() throws Exception {
         when(authService.login(any())).thenThrow(new AccountLockedException("Account temporarily locked.", 900));
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"alice@example.com\",\"password\":\"wrong\"}"))
                 .andExpect(status().isLocked())
-                .andExpect(header().string("Retry-After", "900"));
+                .andExpect(header().string("Retry-After", "900"))
+                .andExpect(jsonPath("$.status").value(423));
     }
 
     @Test

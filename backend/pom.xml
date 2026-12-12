@@ -161,6 +161,10 @@
                     <includes>
                         <include>com/eventpulse/**</include>
                     </includes>
+                    <excludes>
+                        <exclude>*MockitoMock*</exclude>
+                        <exclude>*$ByteBuddy$*</exclude>
+                    </excludes>
                 </configuration>
                 <executions>
                     <execution>
