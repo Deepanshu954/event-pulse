@@ -7,6 +7,7 @@ import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -79,6 +80,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
         String detail = "Invalid value for parameter '" + ex.getName() + "'";
         return buildProblem(HttpStatus.BAD_REQUEST, "Invalid Parameter", "invalid-parameter", detail, request);
+    }
+
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ProblemDetail handleInvalidSortProperty(PropertyReferenceException ex, HttpServletRequest request) {
+        return buildProblem(
+                HttpStatus.BAD_REQUEST,
+                "Invalid Sort Parameter",
+                "invalid-sort",
+                "Invalid sort property '" + ex.getPropertyName() + "'.",
+                request
+        );
     }
 
     @ExceptionHandler({PessimisticLockingFailureException.class, OptimisticLockingFailureException.class})

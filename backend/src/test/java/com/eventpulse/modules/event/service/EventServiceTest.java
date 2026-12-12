@@ -1,5 +1,6 @@
 package com.eventpulse.modules.event.service;
 
+import com.eventpulse.common.dto.PageResponse;
 import com.eventpulse.common.exception.BusinessConflictException;
 import com.eventpulse.common.exception.ResourceNotFoundException;
 import com.eventpulse.modules.event.domain.Event;
@@ -7,6 +8,7 @@ import com.eventpulse.modules.event.domain.EventCategory;
 import com.eventpulse.modules.event.dto.AddSeatsRequest;
 import com.eventpulse.modules.event.dto.CreateEventRequest;
 import com.eventpulse.modules.event.dto.EventResponse;
+import com.eventpulse.modules.event.dto.EventSearchCriteria;
 import com.eventpulse.modules.event.dto.UpdateEventRequest;
 import com.eventpulse.modules.event.mapper.EventMapper;
 import com.eventpulse.modules.event.repository.EventRepository;
@@ -15,6 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -22,12 +28,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -136,5 +144,48 @@ class EventServiceTest {
 
         assertThatThrownBy(() -> eventService.addSeats(missingId, new AddSeatsRequest(10)))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void updatesEventDetailsAndRejectsInvalidSearchRanges() {
+        UUID id = UUID.randomUUID();
+        OffsetDateTime futureDate = OffsetDateTime.now(fixedClock).plusDays(7);
+        Event existing = new Event("EVT-UPD-1", "Old Title", null, "Old Hall", EventCategory.CONCERT, futureDate, BigDecimal.valueOf(40), 50, UUID.randomUUID());
+        ReflectionTestUtils.setField(existing, "id", id);
+
+        when(eventRepository.findActiveByIdForUpdate(id)).thenReturn(Optional.of(existing));
+        when(eventRepository.existsActiveByEventCodeAndIdNot("EVT-UPD-1", id)).thenReturn(false);
+
+        EventResponse updated = eventService.updateEvent(id, new UpdateEventRequest(
+                "evt-upd-1", "New Title", "Updated desc", "New Arena", EventCategory.FESTIVAL, futureDate.plusDays(1), BigDecimal.valueOf(60), 80
+        ));
+        assertThat(updated.name()).isEqualTo("New Title");
+        assertThat(updated.totalSeats()).isEqualTo(80);
+
+        when(eventRepository.findActiveById(id)).thenReturn(Optional.of(existing));
+        assertThat(eventService.getEventById(id).eventCode()).isEqualTo("EVT-UPD-1");
+
+        PageRequest pageable = PageRequest.of(0, 12);
+        when(eventRepository.findAllUpcoming(any(), eq(pageable))).thenReturn(new PageImpl<>(List.of(existing)));
+        assertThat(eventService.listUpcomingEvents(pageable).content()).hasSize(1);
+
+        when(eventRepository.findAllActive(pageable)).thenReturn(new PageImpl<>(List.of(existing)));
+        assertThat(eventService.listEventsForAdmin(true, pageable).content()).hasSize(1);
+        assertThat(eventService.listEventsForAdmin(false, pageable).content()).hasSize(1);
+
+        when(eventRepository.findAll(any(Specification.class), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(existing)));
+        PageResponse<EventResponse> searched = eventService.searchUpcomingEvents(
+                new EventSearchCriteria("New", null, EventCategory.FESTIVAL, null, null, null, null), pageable
+        );
+        assertThat(searched.content()).hasSize(1);
+
+        assertThatThrownBy(() -> eventService.searchUpcomingEvents(
+                new EventSearchCriteria(null, null, null, futureDate.plusDays(5), futureDate, null, null), pageable
+        )).isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> eventService.searchUpcomingEvents(
+                new EventSearchCriteria(null, null, null, null, null, BigDecimal.valueOf(200), BigDecimal.valueOf(50)), pageable
+        )).isInstanceOf(IllegalArgumentException.class);
     }
 }

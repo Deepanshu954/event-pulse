@@ -15,6 +15,7 @@ import com.eventpulse.modules.auth.security.RestAuthenticationEntryPoint;
 import com.eventpulse.modules.auth.security.SecurityConfig;
 import com.eventpulse.modules.auth.service.AuthResult;
 import com.eventpulse.modules.auth.service.AuthService;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -138,5 +139,26 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("alice@example.com"))
                 .andExpect(jsonPath("$.role").value("USER"));
+    }
+
+    @Test
+    void refreshRotatesCookieAndLogoutClearsCookie() throws Exception {
+        UUID userId = UUID.randomUUID();
+        AuthResponse refreshed = new AuthResponse(
+                "new.jwt.token",
+                "Bearer",
+                900,
+                new UserSummaryResponse(userId, "Alice", "alice@example.com", Role.USER)
+        );
+        when(authService.refresh("old-refresh")).thenReturn(new AuthResult(refreshed, "new-refresh"));
+
+        mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("ep_refresh", "old-refresh")))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("ep_refresh=new-refresh")))
+                .andExpect(jsonPath("$.accessToken").value("new.jwt.token"));
+
+        mockMvc.perform(post("/api/auth/logout").cookie(new Cookie("ep_refresh", "new-refresh")))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
     }
 }
