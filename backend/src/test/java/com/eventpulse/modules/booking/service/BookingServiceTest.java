@@ -1,6 +1,8 @@
 package com.eventpulse.modules.booking.service;
 
+import com.eventpulse.common.dto.PageResponse;
 import com.eventpulse.common.exception.BusinessConflictException;
+import com.eventpulse.common.exception.ForbiddenOperationException;
 import com.eventpulse.common.exception.ResourceNotFoundException;
 import com.eventpulse.modules.auth.domain.Role;
 import com.eventpulse.modules.auth.domain.User;
@@ -19,6 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -26,6 +30,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -142,5 +147,79 @@ class BookingServiceTest {
 
         assertThatThrownBy(() -> bookingService.bookTickets(eventId, UUID.randomUUID(), new BookTicketsRequest(1)))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void returnsOnlyLoggedInUsersBookings() {
+        UUID userId = UUID.randomUUID();
+        User user = new User("Alice", "alice@example.com", "$2a$12$hash", Role.USER);
+        ReflectionTestUtils.setField(user, "id", userId);
+        OffsetDateTime now = OffsetDateTime.now(fixedClock);
+        Event event = new Event("EVT-1", "Concert", null, "Arena", EventCategory.CONCERT, now.plusDays(4), BigDecimal.TEN, 20, null);
+        ReflectionTestUtils.setField(event, "id", UUID.randomUUID());
+        Booking booking = new Booking("BK-2026-AAA111", user, event, 2, BigDecimal.TEN, now);
+        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+
+        when(bookingRepository.findByUserIdWithEvent(userId, PageRequest.of(0, 20)))
+                .thenReturn(new PageImpl<>(List.of(booking)));
+
+        PageResponse<BookingResponse> page = bookingService.getMyBookings(userId, PageRequest.of(0, 20));
+        assertThat(page.content()).hasSize(1);
+        assertThat(page.content().get(0).bookingReference()).isEqualTo("BK-2026-AAA111");
+    }
+
+    @Test
+    void cancelsEligibleBookingReturnsSeatsAndPreventsDoubleCancellation() {
+        UUID ownerId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        User owner = new User("Alice", "alice@example.com", "$2a$12$hash", Role.USER);
+        ReflectionTestUtils.setField(owner, "id", ownerId);
+        OffsetDateTime now = OffsetDateTime.now(fixedClock);
+        Event event = new Event("EVT-1", "Concert", null, "Arena", EventCategory.CONCERT, now.plusDays(4), BigDecimal.TEN, 8, null);
+        ReflectionTestUtils.setField(event, "id", eventId);
+
+        Booking booking = new Booking("BK-2026-CANCEL", owner, event, 2, BigDecimal.TEN, now.minusHours(2));
+        ReflectionTestUtils.setField(booking, "id", bookingId);
+
+        when(bookingRepository.findWithUserAndEventByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+        when(eventRepository.findActiveByIdForUpdate(eventId)).thenReturn(Optional.of(event));
+
+        BookingResponse cancelled = bookingService.cancelBooking(bookingId, ownerId);
+        assertThat(cancelled.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(cancelled.cancelledAt()).isEqualTo(now);
+        assertThat(cancelled.cancellable()).isFalse();
+        assertThat(event.getSeatsAvailable()).isEqualTo(10);
+
+        assertThatThrownBy(() -> bookingService.cancelBooking(bookingId, ownerId))
+                .isInstanceOf(BusinessConflictException.class)
+                .hasMessageContaining("already been cancelled");
+        assertThat(event.getSeatsAvailable()).isEqualTo(10);
+    }
+
+    @Test
+    void rejectsCancellationByNonOwnerOrAfterEventStart() {
+        UUID ownerId = UUID.randomUUID();
+        UUID intruderId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        User owner = new User("Alice", "alice@example.com", "$2a$12$hash", Role.USER);
+        ReflectionTestUtils.setField(owner, "id", ownerId);
+        OffsetDateTime now = OffsetDateTime.now(fixedClock);
+        Event startedEvent = new Event("EVT-PAST", "Started", null, "Arena", EventCategory.CONCERT, now.minusMinutes(1), BigDecimal.TEN, 8, null);
+        ReflectionTestUtils.setField(startedEvent, "id", eventId);
+
+        Booking booking = new Booking("BK-2026-OWN", owner, startedEvent, 2, BigDecimal.TEN, now.minusDays(1));
+        ReflectionTestUtils.setField(booking, "id", bookingId);
+
+        when(bookingRepository.findWithUserAndEventByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+        assertThatThrownBy(() -> bookingService.cancelBooking(bookingId, intruderId))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        when(eventRepository.findActiveByIdForUpdate(eventId)).thenReturn(Optional.of(startedEvent));
+        assertThatThrownBy(() -> bookingService.cancelBooking(bookingId, ownerId))
+                .isInstanceOf(BusinessConflictException.class)
+                .hasMessageContaining("after the event has started");
+        assertThat(startedEvent.getSeatsAvailable()).isEqualTo(8);
     }
 }

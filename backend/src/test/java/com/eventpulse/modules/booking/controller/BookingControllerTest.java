@@ -1,6 +1,9 @@
 package com.eventpulse.modules.booking.controller;
 
 import com.eventpulse.common.config.ClockConfig;
+import com.eventpulse.common.dto.PageResponse;
+import com.eventpulse.common.exception.BusinessConflictException;
+import com.eventpulse.common.exception.ForbiddenOperationException;
 import com.eventpulse.common.exception.GlobalExceptionHandler;
 import com.eventpulse.modules.auth.domain.Role;
 import com.eventpulse.modules.auth.security.AuthRateLimitFilter;
@@ -27,12 +30,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -107,5 +112,49 @@ class BookingControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"tickets\": 2.5}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listsMyBookingsAndHandlesCancelResponses() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.of(2026, 12, 12, 10, 0, 0, 0, ZoneOffset.UTC);
+        BookingResponse active = new BookingResponse(
+                bookingId, "BK-2026-ME1", eventId, "EVT-CON-1", "Symphony Live",
+                "Grand Hall", EventCategory.CONCERT, now.plusDays(10), false,
+                2, new BigDecimal("75.00"), new BigDecimal("150.00"),
+                BookingStatus.CONFIRMED, now, null, true
+        );
+        BookingResponse cancelled = new BookingResponse(
+                bookingId, "BK-2026-ME1", eventId, "EVT-CON-1", "Symphony Live",
+                "Grand Hall", EventCategory.CONCERT, now.plusDays(10), false,
+                2, new BigDecimal("75.00"), new BigDecimal("150.00"),
+                BookingStatus.CANCELLED, now, now.plusHours(1), false
+        );
+
+        when(bookingService.getMyBookings(any(), any()))
+                .thenReturn(new PageResponse<>(List.of(active), 0, 20, 1, 1, true, true));
+        when(bookingService.cancelBooking(eq(bookingId), any()))
+                .thenReturn(cancelled)
+                .thenThrow(new ForbiddenOperationException("Only the user who made a booking can cancel it."))
+                .thenThrow(new BusinessConflictException("Booking has already been cancelled."));
+
+        mockMvc.perform(get("/api/bookings/me"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/bookings/me").with(authentication(authAs(Role.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].bookingReference").value("BK-2026-ME1"));
+
+        mockMvc.perform(post("/api/bookings/{id}/cancel", bookingId).with(authentication(authAs(Role.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.cancellable").value(false));
+
+        mockMvc.perform(post("/api/bookings/{id}/cancel", bookingId).with(authentication(authAs(Role.USER))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/bookings/{id}/cancel", bookingId).with(authentication(authAs(Role.USER))))
+                .andExpect(status().isConflict());
     }
 }

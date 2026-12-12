@@ -33,7 +33,7 @@ Every task MUST follow **Red (failing test commit) -> Green (implementation comm
   - **Red**: Unit tests (`BookingServiceTest`) covering valid booking (`totalPrice = unitPrice * tickets`), exact remaining seats boundary, `tickets < 1` (`400`), `tickets > seatsAvailable` (`409`, seats unchanged), booking past event (`409`), booking soft-deleted/missing event (`404`); `@WebMvcTest` (`BookingControllerTest`) rejecting decimal/non-integer/missing `tickets`.
   - **Green**: Implement `Booking`, `BookingStatus`, `BookingRepository` (`JOIN FETCH` queries), `BookingMapper`, `BookingService`, `BookingController`, `BookTicketsRequest`, `BookingResponse`.
 
-- [ ] **B8: Booking Module — User Bookings Ledger (`GET /api/bookings/me`) & Cancellation (`POST /api/bookings/{id}/cancel`)**
+- [x] **B8: Booking Module — User Bookings Ledger (`GET /api/bookings/me`) & Cancellation (`POST /api/bookings/{id}/cancel`)**
   - **Red**: Unit tests + `@WebMvcTest` covering `GET /api/bookings/me` isolation (only current user's bookings), valid cancellation returning seats atomically to `Event`, ownership violation (`403` when user B cancels user A's booking), post-start cancellation rejection (`409`), double-cancellation rejection (`409`).
   - **Green**: Implement `getMyBookings` and `cancelBooking` with `PESSIMISTIC_WRITE` on `Event`.
 
