@@ -7,7 +7,7 @@ import { server } from '@/test/mswServer';
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import LoginPage from '@/features/auth/pages/LoginPage';
 import RegisterPage from '@/features/auth/pages/RegisterPage';
-import { AdminRoute } from '@/features/auth/components/AuthRouteGuards';
+import { AdminRoute, GuestRoute } from '@/features/auth/components/AuthRouteGuards';
 
 describe('Auth Pages & Route Guards', () => {
   beforeEach(() => {
@@ -107,5 +107,27 @@ describe('Auth Pages & Route Guards', () => {
 
     expect(screen.getByText(/administrator access required/i)).toBeInTheDocument();
     expect(screen.queryByText('Secret Admin Console')).not.toBeInTheDocument();
+  });
+
+  it('redirects already authenticated users away from GuestRoute pages', () => {
+    useAuthStore.setState({
+      accessToken: 'jwt-user',
+      user: { id: 'u-1', fullName: 'Bob', email: 'bob@example.com', role: 'USER' },
+      isHydrated: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Routes>
+          <Route element={<GuestRoute />}>
+            <Route path="/login" element={<div>Login Screen</div>} />
+          </Route>
+          <Route path="/events" element={<div>Events Landing</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Events Landing')).toBeInTheDocument();
+    expect(screen.queryByText('Login Screen')).not.toBeInTheDocument();
   });
 });

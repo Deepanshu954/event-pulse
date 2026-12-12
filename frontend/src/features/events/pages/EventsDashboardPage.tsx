@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarX2, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { EventCard } from '@/features/events/components/EventCard';
@@ -29,12 +29,46 @@ export default function EventsDashboardPage() {
     [searchParams],
   );
 
+  const committedKey = useMemo(
+    () =>
+      JSON.stringify([
+        filters.name ?? '',
+        filters.venue ?? '',
+        filters.category ?? '',
+        filters.dateFrom ?? '',
+        filters.dateTo ?? '',
+        filters.minPrice ?? '',
+        filters.maxPrice ?? '',
+      ]),
+    [filters],
+  );
+
+  const [draftText, setDraftText] = useState<{
+    committedKey: string;
+    values: Pick<EventSearchFilters, 'name' | 'venue' | 'minPrice' | 'maxPrice'>;
+  } | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const displayedFilters: EventSearchFilters =
+    draftText && draftText.committedKey === committedKey
+      ? { ...filters, ...draftText.values }
+      : filters;
+
   const { data, isLoading, isError, error, refetch } = useEventsQuery(filters, page);
 
-  const updateFilters = (next: EventSearchFilters) => {
+  const commitFilters = (next: EventSearchFilters) => {
     const params = new URLSearchParams();
-    if (next.name?.trim()) params.set('name', next.name);
-    if (next.venue?.trim()) params.set('venue', next.venue);
+    if (next.name?.trim()) params.set('name', next.name.trim());
+    if (next.venue?.trim()) params.set('venue', next.venue.trim());
     if (next.category) params.set('category', next.category);
     if (next.dateFrom) params.set('dateFrom', next.dateFrom);
     if (next.dateTo) params.set('dateTo', next.dateTo);
@@ -43,7 +77,44 @@ export default function EventsDashboardPage() {
     setSearchParams(params, { replace: true });
   };
 
+  const updateFilters = (next: EventSearchFilters) => {
+    const instantChanged =
+      next.category !== displayedFilters.category ||
+      next.dateFrom !== displayedFilters.dateFrom ||
+      next.dateTo !== displayedFilters.dateTo;
+
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    if (instantChanged) {
+      setDraftText(null);
+      commitFilters(next);
+      return;
+    }
+
+    setDraftText({
+      committedKey,
+      values: {
+        name: next.name,
+        venue: next.venue,
+        minPrice: next.minPrice,
+        maxPrice: next.maxPrice,
+      },
+    });
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      commitFilters(next);
+    }, 250);
+  };
+
   const resetFilters = () => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    setDraftText(null);
     setSearchParams(new URLSearchParams(), { replace: true });
   };
 
@@ -77,7 +148,7 @@ export default function EventsDashboardPage() {
         )}
       </div>
 
-      <EventFilterBar filters={filters} onChange={updateFilters} onReset={resetFilters} />
+      <EventFilterBar filters={displayedFilters} onChange={updateFilters} onReset={resetFilters} />
 
       {isLoading ? (
         <PageSkeleton />

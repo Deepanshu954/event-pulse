@@ -182,4 +182,85 @@ describe('EventsDashboardPage', () => {
     await user.selectOptions(screen.getByLabelText(/category/i), 'CONFERENCE');
     expect(await screen.findByText('CraftConf')).toBeInTheDocument();
   });
+
+  it('disables booking for started events and debounces name search with reset support', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('/api/events', () =>
+        HttpResponse.json({
+          content: [
+            {
+              id: 'e-started',
+              eventCode: 'EVT-LIVE-9',
+              name: 'Keynote In Progress',
+              description: 'Already started',
+              venue: 'Main Stage',
+              category: 'CONFERENCE',
+              eventDateTime: '2026-12-12T08:00:00Z',
+              ticketPrice: 25,
+              seatsAvailable: 15,
+              totalSeats: 100,
+              soldOut: false,
+              started: true,
+              createdAt: '2026-12-01T10:00:00Z',
+              updatedAt: '2026-12-01T10:00:00Z',
+            },
+          ],
+          page: 0,
+          size: 12,
+          totalElements: 1,
+          totalPages: 1,
+          first: true,
+          last: true,
+        }),
+      ),
+      http.get('/api/events/search', ({ request }) => {
+        const url = new URL(request.url);
+        const name = url.searchParams.get('name');
+        return HttpResponse.json({
+          content:
+            name === 'Jazz'
+              ? [
+                  {
+                    id: 'e-jazz',
+                    eventCode: 'EVT-JAZZ-5',
+                    name: 'Blue Note Jazz',
+                    description: null,
+                    venue: 'Club Room',
+                    category: 'CONCERT',
+                    eventDateTime: '2027-05-12T20:00:00Z',
+                    ticketPrice: 60,
+                    seatsAvailable: 30,
+                    totalSeats: 80,
+                    soldOut: false,
+                    started: false,
+                    createdAt: '2026-12-12T10:00:00Z',
+                    updatedAt: '2026-12-12T10:00:00Z',
+                  },
+                ]
+              : [],
+          page: 0,
+          size: 12,
+          totalElements: name === 'Jazz' ? 1 : 0,
+          totalPages: 1,
+          first: true,
+          last: true,
+        });
+      }),
+    );
+
+    renderDashboard();
+
+    const startedBtn = await screen.findByRole('button', {
+      name: /book tickets for keynote in progress/i,
+    });
+    expect(startedBtn).toBeDisabled();
+    expect(startedBtn).toHaveTextContent('Event Started');
+
+    await user.type(screen.getByLabelText(/event name/i), 'Jazz');
+    expect(await screen.findByText('Blue Note Jazz')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /clear filters/i }));
+    expect(await screen.findByText('Keynote In Progress')).toBeInTheDocument();
+  });
 });

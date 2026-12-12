@@ -5,6 +5,19 @@ import { ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 
+export function GuestRoute() {
+  const user = useAuthStore((state) => state.user);
+  const location = useLocation();
+
+  if (user) {
+    const from = (location.state as { from?: unknown } | null)?.from;
+    const target = typeof from === 'string' && from.startsWith('/') ? from : '/events';
+    return <Navigate to={target} replace />;
+  }
+
+  return <Outlet />;
+}
+
 export function ProtectedRoute() {
   const user = useAuthStore((state) => state.user);
   const signedOutExplicitly = useAuthStore((state) => state.signedOutExplicitly);

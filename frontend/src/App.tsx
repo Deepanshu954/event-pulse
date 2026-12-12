@@ -5,7 +5,7 @@ import { Toaster } from 'sonner';
 import { ErrorBoundary } from '@/components/feedback/ErrorBoundary';
 import { PageSkeleton } from '@/components/feedback/FeedbackStates';
 import { AppShell } from '@/components/layout/AppShell';
-import { AdminRoute, ProtectedRoute } from '@/features/auth/components/AuthRouteGuards';
+import { AdminRoute, GuestRoute, ProtectedRoute } from '@/features/auth/components/AuthRouteGuards';
 import { hydrateSessionOnBoot } from '@/lib/apiClient';
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
 
@@ -53,8 +53,10 @@ export function AppRoutes() {
       }
     >
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
 
         <Route element={<ProtectedRoute />}>
           <Route element={<AppShell />}>
