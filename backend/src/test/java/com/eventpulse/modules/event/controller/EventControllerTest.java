@@ -10,6 +10,7 @@ import com.eventpulse.modules.auth.security.JwtService;
 import com.eventpulse.modules.auth.security.RestAccessDeniedHandler;
 import com.eventpulse.modules.auth.security.RestAuthenticationEntryPoint;
 import com.eventpulse.modules.auth.security.SecurityConfig;
+import com.eventpulse.common.dto.PageResponse;
 import com.eventpulse.modules.event.domain.EventCategory;
 import com.eventpulse.modules.event.dto.EventResponse;
 import com.eventpulse.modules.event.service.EventService;
@@ -26,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -33,6 +35,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -167,5 +170,34 @@ class EventControllerTest {
                         .content("{\"seats\": 0}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.seats").exists());
+    }
+
+    @Test
+    void allowsAuthenticatedUserToListAndSearchUpcomingEvents() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        OffsetDateTime date = OffsetDateTime.of(2027, 2, 1, 19, 0, 0, 0, ZoneOffset.UTC);
+        EventResponse event = new EventResponse(
+                eventId, "EVT-CON-1", "Symphony Live", "Evening gala", "Grand Hall",
+                EventCategory.CONCERT, date, new BigDecimal("75.00"), 200, 200, false, false, date, date
+        );
+        PageResponse<EventResponse> page = new PageResponse<>(List.of(event), 0, 12, 1, 1, true, true);
+        when(eventService.listUpcomingEvents(any())).thenReturn(page);
+        when(eventService.searchUpcomingEvents(any(), any())).thenReturn(page);
+
+        mockMvc.perform(get("/api/events"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/events").with(authentication(authAs(Role.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].eventCode").value("EVT-CON-1"));
+
+        mockMvc.perform(get("/api/events/search")
+                        .param("name", "Symphony")
+                        .param("category", "concert")
+                        .param("minPrice", "50")
+                        .param("maxPrice", "100")
+                        .with(authentication(authAs(Role.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].name").value("Symphony Live"));
     }
 }
