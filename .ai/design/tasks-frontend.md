@@ -4,7 +4,7 @@
   - Initialize Vite React-TS project (`frontend/`), install `react-router-dom`, `@tanstack/react-query`, `zustand`, `react-hook-form`, `@hookform/resolvers`, `zod`, `axios`, `lucide-react`, `sonner`, `tailwindcss`, `@tailwindcss/vite`, plus `vitest`, `@testing-library/react`, `@testing-library/user-event`, `msw`, `jsdom`, `@vitest/coverage-v8`.
   - Configure `vite.config.ts` (`@` alias, `/api` dev proxy to backend, `manualChunks` splitting `react-vendor`, `query-vendor`, `ui-vendor`), semantic design tokens in `src/index.css` matching `DESIGN.md`, and reusable accessible UI primitives (`Button`, `Card`, `Badge`, `Input`, `Select`, `Modal`, `Skeleton`, `EmptyState`, `ErrorBanner`).
 
-- [ ] **F2: API Client (Bearer + 401 Refresh Mutex + ProblemDetail Parser), Auth Store & Auth Pages**
+- [x] **F2: API Client (Bearer + 401 Refresh Mutex + ProblemDetail Parser), Auth Store & Auth Pages**
   - Implement `src/lib/apiClient.ts` (injects memory JWT, queues concurrent 401 refreshes via single promise mutex, normalizes RFC 7807 `ProblemDetail`), `useAuthStore` (Zustand), `ProtectedRoute` / `AdminRoute`, `LoginPage` & `RegisterPage` (React Hook Form + Zod + demo quick-fill helpers).
   - Write Vitest + RTL + MSW tests for Login & Register validation, error states, and auth redirect.
 
