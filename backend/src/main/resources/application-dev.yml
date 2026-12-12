@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:event_pulse}
+    username: ${POSTGRES_USER:eventpulse}
+    password: ${POSTGRES_PASSWORD:eventpulse_dev_pass}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:eventpulse-local-dev-jwt-secret-key-minimum-sixty-four-characters-2026!}
+  seed:
+    enabled: ${APP_SEED_ENABLED:true}
+
+springdoc:
+  swagger-ui:
+    enabled: true
+  api-docs:
+    enabled: true

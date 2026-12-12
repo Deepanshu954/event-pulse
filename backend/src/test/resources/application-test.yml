@@ -1,0 +1,23 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+app:
+  jwt:
+    secret: test-jwt-secret-key-must-be-at-least-64-characters-long-for-hs256-signing-2026
+    access-token-ttl-seconds: 900
+    refresh-token-ttl-days: 7
+  cors:
+    allowed-origins: http://localhost:5173
+  cookie:
+    secure: false
+  seed:
+    enabled: false
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
