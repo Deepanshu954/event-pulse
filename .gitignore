@@ -1,0 +1,41 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.p12
+*.jks
+
+# Build Artifacts
+target/
+build/
+dist/
+out/
+node_modules/
+.gradle/
+coverage/
+htmlcov/
+.nyc_output/
+playwright-report/
+test-results/
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Ephemeral AI Scratch & Agent Memory
+.ai/progress/
+.ai/scratch/
+.ai/review/
+.ai/secure/
+.ai/prepare/
+.agent_memory/
+knowledge_graph.sqlite
+
+# Logs
+*.log
+logs/

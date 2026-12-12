@@ -1,0 +1,352 @@
+openapi: 3.1.0
+info:
+  title: EventPulse Ticket Booking API
+  version: 1.0.0
+  description: >-
+    RESTful API for EventPulse Event Ticket Booking System built with Java 21,
+    Spring Boot 3.5, Spring Security JWT, and PostgreSQL 16.
+servers:
+  - url: http://localhost:8080
+    description: Local Development
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Role:
+      type: string
+      enum: [USER, ADMIN]
+    EventCategory:
+      type: string
+      enum: [CONCERT, CONFERENCE, SPORTS, THEATRE, WORKSHOP, FESTIVAL, OTHER]
+    BookingStatus:
+      type: string
+      enum: [CONFIRMED, CANCELLED]
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+        errors:
+          type: object
+          additionalProperties: { type: string }
+    RegisterRequest:
+      type: object
+      required: [fullName, email, password]
+      properties:
+        fullName: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, minLength: 8, maxLength: 72 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 1 }
+    UserSummaryResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+    AuthResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresInSeconds: { type: integer, example: 900 }
+        user: { $ref: '#/components/schemas/UserSummaryResponse' }
+    CreateEventRequest:
+      type: object
+      required: [eventCode, name, venue, category, eventDateTime, ticketPrice, seatsAvailable]
+      properties:
+        eventCode: { type: string, minLength: 2, maxLength: 40 }
+        name: { type: string, minLength: 2, maxLength: 180 }
+        description: { type: string, maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 180 }
+        category: { $ref: '#/components/schemas/EventCategory' }
+        eventDateTime: { type: string, format: date-time }
+        ticketPrice: { type: number, minimum: 0 }
+        seatsAvailable: { type: integer, minimum: 1 }
+    UpdateEventRequest:
+      type: object
+      required: [eventCode, name, venue, category, eventDateTime, ticketPrice, seatsAvailable]
+      properties:
+        eventCode: { type: string, minLength: 2, maxLength: 40 }
+        name: { type: string, minLength: 2, maxLength: 180 }
+        description: { type: string, maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 180 }
+        category: { $ref: '#/components/schemas/EventCategory' }
+        eventDateTime: { type: string, format: date-time }
+        ticketPrice: { type: number, minimum: 0 }
+        seatsAvailable: { type: integer, minimum: 0 }
+    AddSeatsRequest:
+      type: object
+      required: [seats]
+      properties:
+        seats: { type: integer, minimum: 1, example: 50 }
+    BookTicketsRequest:
+      type: object
+      required: [tickets]
+      properties:
+        tickets: { type: integer, minimum: 1, example: 2 }
+    EventResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        eventCode: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        venue: { type: string }
+        category: { $ref: '#/components/schemas/EventCategory' }
+        eventDateTime: { type: string, format: date-time }
+        ticketPrice: { type: number }
+        seatsAvailable: { type: integer }
+        totalSeats: { type: integer }
+        soldOut: { type: boolean }
+        started: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    BookingResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        bookingReference: { type: string }
+        eventId: { type: string, format: uuid }
+        eventCode: { type: string }
+        eventName: { type: string }
+        venue: { type: string }
+        category: { $ref: '#/components/schemas/EventCategory' }
+        eventDateTime: { type: string, format: date-time }
+        eventDeleted: { type: boolean }
+        tickets: { type: integer }
+        unitPrice: { type: number }
+        totalPrice: { type: number }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        bookedAt: { type: string, format: date-time }
+        cancelledAt: { type: string, format: date-time, nullable: true }
+        cancellable: { type: boolean }
+paths:
+  /api/auth/register:
+    post:
+      summary: Register a new attendee user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Registered successfully
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /api/auth/login:
+    post:
+      summary: Authenticate user and return JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Authenticated successfully
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /api/auth/refresh:
+    post:
+      summary: Rotate refresh cookie and issue new access token
+      responses:
+        '200':
+          description: Access token refreshed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /api/auth/logout:
+    post:
+      summary: Revoke refresh token and clear cookie
+      responses:
+        '204': { description: Logged out }
+  /api/auth/me:
+    get:
+      summary: Get current authenticated user profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current user summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserSummaryResponse' }
+  /api/events:
+    post:
+      summary: Create a new event (Admin only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEventRequest' }
+      responses:
+        '201':
+          description: Event created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventResponse' }
+    get:
+      summary: List all upcoming events
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Paginated upcoming events }
+  /api/events/search:
+    get:
+      summary: Search upcoming events by name, venue, category, date range, or price range
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: name
+          in: query
+          schema: { type: string }
+        - name: venue
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/EventCategory' }
+        - name: dateFrom
+          in: query
+          schema: { type: string, format: date-time }
+        - name: dateTo
+          in: query
+          schema: { type: string, format: date-time }
+        - name: minPrice
+          in: query
+          schema: { type: number }
+        - name: maxPrice
+          in: query
+          schema: { type: number }
+      responses:
+        '200': { description: Matching upcoming events }
+  /api/events/{id}:
+    get:
+      summary: Get event details by ID
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Event found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventResponse' }
+    put:
+      summary: Update event details (Admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateEventRequest' }
+      responses:
+        '200':
+          description: Event updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventResponse' }
+    delete:
+      summary: Soft delete an event (Admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Event deleted }
+  /api/events/{id}/add-seats:
+    post:
+      summary: Add seats to an event (Admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddSeatsRequest' }
+      responses:
+        '200':
+          description: Seats added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventResponse' }
+  /api/events/{id}/book:
+    post:
+      summary: Book tickets for an upcoming event
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookTicketsRequest' }
+      responses:
+        '201':
+          description: Tickets booked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingResponse' }
+  /api/admin/events:
+    get:
+      summary: List all events for administration (including optional past events)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: includePast
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200': { description: Paginated events for admin }
+  /api/bookings/me:
+    get:
+      summary: List logged-in user bookings
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Paginated bookings for current user }
+  /api/bookings/{id}/cancel:
+    post:
+      summary: Cancel a booking owned by the logged-in user before event start
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Booking cancelled and seats returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingResponse' }
