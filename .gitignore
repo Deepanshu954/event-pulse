@@ -33,6 +33,7 @@ Thumbs.db
 .ai/review/
 .ai/secure/
 .ai/prepare/
+.ai/deploy/
 .agent_memory/
 knowledge_graph.sqlite
 
