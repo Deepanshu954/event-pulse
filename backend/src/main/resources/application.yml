@@ -17,6 +17,8 @@ spring:
   jackson:
     serialization:
       write-dates-as-timestamps: false
+    deserialization:
+      accept-float-as-int: false
 
 server:
   port: ${SERVER_PORT:8080}

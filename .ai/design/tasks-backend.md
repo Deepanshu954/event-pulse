@@ -29,7 +29,7 @@ Every task MUST follow **Red (failing test commit) -> Green (implementation comm
   - **Red**: `@DataJpaTest`/Testcontainers specification tests + `EventServiceTest` + `EventControllerTest` verifying upcoming-only filtering (`eventDateTime > now(clock)`), soft-deleted exclusion, and combined search filters (`name`, `venue`, `category`, `dateFrom`, `dateTo`, `minPrice`, `maxPrice`, invalid range validation).
   - **Green**: Implement `EventSpecifications`, search criteria DTO, pagination & sorting defaults.
 
-- [ ] **B7: Booking Module — Atomic Ticket Booking (`POST /api/events/{id}/book`)**
+- [x] **B7: Booking Module — Atomic Ticket Booking (`POST /api/events/{id}/book`)**
   - **Red**: Unit tests (`BookingServiceTest`) covering valid booking (`totalPrice = unitPrice * tickets`), exact remaining seats boundary, `tickets < 1` (`400`), `tickets > seatsAvailable` (`409`, seats unchanged), booking past event (`409`), booking soft-deleted/missing event (`404`); `@WebMvcTest` (`BookingControllerTest`) rejecting decimal/non-integer/missing `tickets`.
   - **Green**: Implement `Booking`, `BookingStatus`, `BookingRepository` (`JOIN FETCH` queries), `BookingMapper`, `BookingService`, `BookingController`, `BookTicketsRequest`, `BookingResponse`.
 
