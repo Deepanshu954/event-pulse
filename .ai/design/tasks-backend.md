@@ -20,7 +20,7 @@ Every task MUST follow **Red (failing test commit) -> Green (implementation comm
   - **Green**: Implement `AuthService`, `AuthController`, DTO records (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserSummaryResponse`).
   - **Refactor**: Extract cookie builder & token hashing helpers cleanly.
 
-- [ ] **B5: Event Module — Domain Entity, Repository, Mapper & Admin CRUD (`POST`, `PUT`, `DELETE`, `add-seats`)**
+- [x] **B5: Event Module — Domain Entity, Repository, Mapper & Admin CRUD (`POST`, `PUT`, `DELETE`, `add-seats`)**
   - **Red**: Unit tests (`EventServiceTest`) covering unique `eventCode` enforcement (case-insensitive) on create & update (`409`), `add-seats` positive validation & capacity increment, soft-delete (`deletedAt`) behavior, past-date rejection on creation; `@WebMvcTest` (`EventControllerTest`) verifying `ADMIN` RBAC (`403` for `USER`, `401` unauthenticated).
   - **Green**: Implement `Event`, `EventCategory`, `EventRepository` (with `PESSIMISTIC_WRITE` lock method & lock timeout hint), `EventMapper`, `EventService`, `EventController`, `AdminEventController`, and DTOs.
   - **Refactor**: Clean domain mutation methods (`reserveSeats`, `releaseSeats`, `addSeats`, `markDeleted`).

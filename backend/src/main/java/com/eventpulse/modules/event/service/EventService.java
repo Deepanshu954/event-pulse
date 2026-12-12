@@ -1,0 +1,126 @@
+package com.eventpulse.modules.event.service;
+
+import com.eventpulse.common.dto.PageResponse;
+import com.eventpulse.common.exception.BusinessConflictException;
+import com.eventpulse.common.exception.ResourceNotFoundException;
+import com.eventpulse.modules.event.domain.Event;
+import com.eventpulse.modules.event.dto.AddSeatsRequest;
+import com.eventpulse.modules.event.dto.CreateEventRequest;
+import com.eventpulse.modules.event.dto.EventResponse;
+import com.eventpulse.modules.event.dto.UpdateEventRequest;
+import com.eventpulse.modules.event.mapper.EventMapper;
+import com.eventpulse.modules.event.repository.EventRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+@Service
+@Transactional(readOnly = true)
+public class EventService {
+
+    private static final Logger log = LoggerFactory.getLogger(EventService.class);
+
+    private final EventRepository eventRepository;
+    private final EventMapper eventMapper;
+    private final Clock clock;
+
+    public EventService(EventRepository eventRepository, EventMapper eventMapper, Clock clock) {
+        this.eventRepository = eventRepository;
+        this.eventMapper = eventMapper;
+        this.clock = clock;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public EventResponse createEvent(CreateEventRequest request, UUID adminUserId) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        if (!request.eventDateTime().isAfter(now)) {
+            throw new BusinessConflictException("Event date and time must be in the future.");
+        }
+
+        String normalizedCode = Event.normalizeCode(request.eventCode());
+        if (eventRepository.existsActiveByEventCode(normalizedCode)) {
+            throw new BusinessConflictException("Event code '" + normalizedCode + "' already exists.");
+        }
+
+        Event event = new Event(
+                normalizedCode,
+                request.name(),
+                request.description(),
+                request.venue(),
+                request.category(),
+                request.eventDateTime(),
+                request.ticketPrice(),
+                request.seatsAvailable(),
+                adminUserId
+        );
+
+        Event saved = eventRepository.save(event);
+        log.info("Created eventId={} eventCode={}", saved.getId(), saved.getEventCode());
+        return eventMapper.toResponse(saved);
+    }
+
+    public EventResponse getEventById(UUID eventId) {
+        Event event = eventRepository.findActiveById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found."));
+        return eventMapper.toResponse(event);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public EventResponse updateEvent(UUID eventId, UpdateEventRequest request) {
+        Event event = eventRepository.findActiveByIdForUpdate(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found."));
+
+        String normalizedCode = Event.normalizeCode(request.eventCode());
+        if (eventRepository.existsActiveByEventCodeAndIdNot(normalizedCode, eventId)) {
+            throw new BusinessConflictException("Event code '" + normalizedCode + "' already exists.");
+        }
+
+        event.updateDetails(
+                normalizedCode,
+                request.name(),
+                request.description(),
+                request.venue(),
+                request.category(),
+                request.eventDateTime(),
+                request.ticketPrice(),
+                request.seatsAvailable()
+        );
+
+        log.info("Updated eventId={} eventCode={}", event.getId(), event.getEventCode());
+        return eventMapper.toResponse(event);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteEvent(UUID eventId) {
+        Event event = eventRepository.findActiveByIdForUpdate(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found."));
+
+        event.markDeleted(OffsetDateTime.now(clock));
+        log.info("Soft deleted eventId={} eventCode={}", event.getId(), event.getEventCode());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public EventResponse addSeats(UUID eventId, AddSeatsRequest request) {
+        Event event = eventRepository.findActiveByIdForUpdate(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found."));
+
+        event.addSeats(request.seats());
+        log.info("Added {} seats to eventId={}; seatsAvailable={}",
+                request.seats(), event.getId(), event.getSeatsAvailable());
+        return eventMapper.toResponse(event);
+    }
+
+    public PageResponse<EventResponse> listEventsForAdmin(boolean includePast, Pageable pageable) {
+        if (includePast) {
+            return PageResponse.from(eventRepository.findAllActive(pageable).map(eventMapper::toResponse));
+        }
+        return PageResponse.from(eventRepository.findAllUpcoming(OffsetDateTime.now(clock), pageable)
+                .map(eventMapper::toResponse));
+    }
+}
