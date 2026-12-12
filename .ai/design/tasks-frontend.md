@@ -1,6 +1,6 @@
 # Frontend Tasks (`frontend/` — React 19 / TypeScript / Vite / Tailwind CSS)
 
-- [ ] **F1: Project Scaffold, Tailwind CSS, Design Tokens & Core UI Primitives**
+- [x] **F1: Project Scaffold, Tailwind CSS, Design Tokens & Core UI Primitives**
   - Initialize Vite React-TS project (`frontend/`), install `react-router-dom`, `@tanstack/react-query`, `zustand`, `react-hook-form`, `@hookform/resolvers`, `zod`, `axios`, `lucide-react`, `sonner`, `tailwindcss`, `@tailwindcss/vite`, plus `vitest`, `@testing-library/react`, `@testing-library/user-event`, `msw`, `jsdom`, `@vitest/coverage-v8`.
   - Configure `vite.config.ts` (`@` alias, `/api` dev proxy to backend, `manualChunks` splitting `react-vendor`, `query-vendor`, `ui-vendor`), semantic design tokens in `src/index.css` matching `DESIGN.md`, and reusable accessible UI primitives (`Button`, `Card`, `Badge`, `Input`, `Select`, `Modal`, `Skeleton`, `EmptyState`, `ErrorBanner`).
 
