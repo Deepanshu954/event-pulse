@@ -11,7 +11,7 @@ Every task MUST follow **Red (failing test commit) -> Green (implementation comm
   - Write `V1__init_schema.sql` defining `users`, `refresh_tokens`, `events`, `bookings`, partial unique indexes (`uq_users_email_lower`, `uq_events_active_code`), search composite indexes, and `CHECK` constraints.
   - Verify via `@SpringBootTest` / Testcontainers PostgreSQL schema validation (`ddl-auto: validate`).
 
-- [ ] **B3: Auth Module — Entities, Repositories, JWT & Security Filter Chain**
+- [x] **B3: Auth Module — Entities, Repositories, JWT & Security Filter Chain**
   - **Red**: Unit tests for `JwtService` (claims, expiry, invalid/tampered token rejection) & `UserRepository` test.
   - **Green**: Implement `User`, `Role`, `RefreshToken`, `UserRepository`, `RefreshTokenRepository`, `AuthenticatedUser`, `JwtService`, `JwtAuthenticationFilter`, `AuthRateLimitFilter`, `SecurityConfig` (BCrypt strength 12, strict CORS, CSP/HSTS/nosniff/DENY headers, `/actuator/health/**` open, `/actuator/prometheus` admin-only).
 
