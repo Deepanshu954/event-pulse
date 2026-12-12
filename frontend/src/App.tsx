@@ -82,7 +82,7 @@ export default function App() {
             <AppRoutes />
           </SessionBootstrapper>
         </BrowserRouter>
-        <Toaster position="top-right" richColors closeButton />
+        <Toaster position="bottom-right" richColors closeButton />
       </QueryClientProvider>
     </ErrorBoundary>
   );

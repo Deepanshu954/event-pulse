@@ -21,10 +21,10 @@ export function Navbar() {
     } catch {
       // Clear local session even if cookie was already absent
     } finally {
+      navigate('/login', { replace: true, state: null });
       clearSession();
       queryClient.clear();
       toast.success('Signed out');
-      navigate('/login', { replace: true });
     }
   };
 

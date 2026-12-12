@@ -44,7 +44,8 @@ describe('apiClient & RFC 7807 error parser', () => {
     expect(useAuthStore.getState().accessToken).toBe('fresh-jwt');
   });
 
-  it('hydrates session cleanly and parses ProblemDetail field errors', async () => {
+  it('hydrates session cleanly when hint is present and parses ProblemDetail field errors', async () => {
+    window.sessionStorage.setItem('ep_session_active', '1');
     server.use(
       http.post('/api/auth/refresh', () => HttpResponse.json({ status: 401 }, { status: 401 })),
       http.post('/api/events', () =>

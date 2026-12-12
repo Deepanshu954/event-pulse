@@ -1,5 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import { useAuthStore } from '@/features/auth/store/useAuthStore';
+import { hasSessionHint, useAuthStore } from '@/features/auth/store/useAuthStore';
 import type { AuthResponse, ProblemDetailError } from '@/features/auth/types/auth';
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
@@ -45,6 +45,10 @@ async function refreshAccessToken(): Promise<string | null> {
 export async function hydrateSessionOnBoot(): Promise<void> {
   const { accessToken, isHydrated, markHydrated } = useAuthStore.getState();
   if (accessToken || isHydrated) {
+    return;
+  }
+  if (!hasSessionHint()) {
+    markHydrated();
     return;
   }
   await refreshAccessToken();

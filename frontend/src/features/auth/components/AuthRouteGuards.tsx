@@ -7,10 +7,17 @@ import { Button } from '@/components/ui/Button';
 
 export function ProtectedRoute() {
   const user = useAuthStore((state) => state.user);
+  const signedOutExplicitly = useAuthStore((state) => state.signedOutExplicitly);
   const location = useLocation();
 
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={signedOutExplicitly ? null : { from: location.pathname + location.search }}
+      />
+    );
   }
 
   return <Outlet />;
