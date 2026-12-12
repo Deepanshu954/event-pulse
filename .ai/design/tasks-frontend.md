@@ -16,7 +16,7 @@
   - Implement `MyBookingsPage`, summary metrics strip, `BookingCard` (reference, unit/total price, status badge, conditional Cancel CTA), and `CancelBookingModal` with optimistic/invalidated cache refresh.
   - Write Vitest + RTL + MSW tests covering booking list, cancel button visibility rules, and cancellation flow.
 
-- [ ] **F5: Admin Events Management Console (Create, Edit, Delete, Add Seats)**
+- [x] **F5: Admin Events Management Console (Create, Edit, Delete, Add Seats)**
   - Implement `AdminDashboardPage` (`ADMIN` role guarded), `AdminEventTable` (upcoming/all toggle), `EventFormModal` (Zod validated), `AddSeatsModal` (`+10/+25/+50/+100` quick presets + custom input), and `DeleteEventModal`.
   - Write Vitest + RTL + MSW tests covering admin CRUD, add-seats modal, and role access guards.
 
