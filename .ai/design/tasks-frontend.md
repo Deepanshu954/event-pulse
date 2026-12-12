@@ -12,7 +12,7 @@
   - Implement `EventsDashboardPage`, `EventFilterBar` (URL-synced `useSearchParams` for name, venue, category, dateFrom/dateTo, minPrice/maxPrice), `EventCard` (inventory progress bar, disabled Book button when sold out or started), and `BookTicketsModal` (integer ticket stepper, live total price calculation, instant TanStack Query cache invalidation + toast).
   - Write Vitest + RTL + MSW tests covering event rendering, filtering, sold-out/started disabled buttons, and booking flow.
 
-- [ ] **F4: My Bookings Page & Cancellation Confirmation Flow**
+- [x] **F4: My Bookings Page & Cancellation Confirmation Flow**
   - Implement `MyBookingsPage`, summary metrics strip, `BookingCard` (reference, unit/total price, status badge, conditional Cancel CTA), and `CancelBookingModal` with optimistic/invalidated cache refresh.
   - Write Vitest + RTL + MSW tests covering booking list, cancel button visibility rules, and cancellation flow.
 
