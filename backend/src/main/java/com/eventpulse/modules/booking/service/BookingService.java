@@ -13,8 +13,12 @@ import com.eventpulse.modules.booking.mapper.BookingMapper;
 import com.eventpulse.modules.booking.repository.BookingRepository;
 import com.eventpulse.modules.event.domain.Event;
 import com.eventpulse.modules.event.repository.EventRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +41,9 @@ public class BookingService {
     private final UserRepository userRepository;
     private final BookingMapper bookingMapper;
     private final Clock clock;
+    private final Counter bookingsConfirmedCounter;
+    private final Counter bookingsCancelledCounter;
+    private final Counter bookingsRejectedCounter;
 
     public BookingService(
             BookingRepository bookingRepository,
@@ -45,11 +52,32 @@ public class BookingService {
             BookingMapper bookingMapper,
             Clock clock
     ) {
+        this(bookingRepository, eventRepository, userRepository, bookingMapper, clock, new SimpleMeterRegistry());
+    }
+
+    @Autowired
+    public BookingService(
+            BookingRepository bookingRepository,
+            EventRepository eventRepository,
+            UserRepository userRepository,
+            BookingMapper bookingMapper,
+            Clock clock,
+            MeterRegistry meterRegistry
+    ) {
         this.bookingRepository = bookingRepository;
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.bookingMapper = bookingMapper;
         this.clock = clock;
+        this.bookingsConfirmedCounter = Counter.builder("eventpulse.bookings.confirmed")
+                .description("Confirmed ticket bookings")
+                .register(meterRegistry);
+        this.bookingsCancelledCounter = Counter.builder("eventpulse.bookings.cancelled")
+                .description("Cancelled ticket bookings")
+                .register(meterRegistry);
+        this.bookingsRejectedCounter = Counter.builder("eventpulse.bookings.rejected")
+                .description("Rejected booking attempts")
+                .register(meterRegistry);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -59,10 +87,16 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Event not found."));
 
         if (event.hasStarted(now)) {
+            bookingsRejectedCounter.increment();
             throw new BusinessConflictException("Cannot book tickets for an event that has already started.");
         }
 
-        event.reserveSeats(request.tickets());
+        try {
+            event.reserveSeats(request.tickets());
+        } catch (BusinessConflictException ex) {
+            bookingsRejectedCounter.increment();
+            throw ex;
+        }
         User user = userRepository.getReferenceById(userId);
 
         Booking booking = new Booking(
@@ -74,6 +108,7 @@ public class BookingService {
                 now
         );
         Booking saved = bookingRepository.save(booking);
+        bookingsConfirmedCounter.increment();
         log.info("Booked {} ticket(s) ref={} eventId={} userId={}",
                 saved.getTickets(), saved.getBookingReference(), eventId, userId);
         return bookingMapper.toResponse(saved);
@@ -102,6 +137,7 @@ public class BookingService {
 
         booking.cancel(now);
         lockedEvent.releaseSeats(booking.getTickets());
+        bookingsCancelledCounter.increment();
 
         log.info("Cancelled bookingId={} ref={} returnedTickets={} userId={}",
                 bookingId, booking.getBookingReference(), booking.getTickets(), currentUserId);

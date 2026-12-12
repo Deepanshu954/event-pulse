@@ -130,7 +130,11 @@ public class Event extends BaseEntity {
         if (tickets < 1) {
             throw new IllegalArgumentException("Returned ticket count must be at least 1.");
         }
-        this.seatsAvailable += tickets;
+        try {
+            this.seatsAvailable = Math.addExact(this.seatsAvailable, tickets);
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("Seat count exceeds supported maximum.");
+        }
         if (this.seatsAvailable > this.totalSeats) {
             this.totalSeats = this.seatsAvailable;
         }
@@ -140,8 +144,12 @@ public class Event extends BaseEntity {
         if (additionalSeats < 1) {
             throw new IllegalArgumentException("Seats to add must be at least 1.");
         }
-        this.seatsAvailable += additionalSeats;
-        this.totalSeats += additionalSeats;
+        try {
+            this.seatsAvailable = Math.addExact(this.seatsAvailable, additionalSeats);
+            this.totalSeats = Math.addExact(this.totalSeats, additionalSeats);
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("Seat count exceeds supported maximum.");
+        }
     }
 
     public void markDeleted(OffsetDateTime now) {

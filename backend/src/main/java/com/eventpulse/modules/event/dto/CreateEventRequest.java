@@ -2,6 +2,8 @@ package com.eventpulse.modules.event.dto;
 
 import com.eventpulse.modules.event.domain.EventCategory;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -34,10 +36,12 @@ public record CreateEventRequest(
 
         @NotNull(message = "Ticket price is required")
         @DecimalMin(value = "0.00", message = "Ticket price cannot be negative")
+        @Digits(integer = 10, fraction = 2, message = "Ticket price must have at most 10 integer digits and 2 decimals")
         BigDecimal ticketPrice,
 
         @NotNull(message = "Seats available is required")
         @Min(value = 1, message = "Initial seats available must be at least 1")
+        @Max(value = 1_000_000, message = "Seats available cannot exceed 1,000,000")
         Integer seatsAvailable
 ) {
 }

@@ -87,8 +87,20 @@ class GlobalExceptionHandlerTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.title").value("Validation Error"))
+                .andExpect(jsonPath("$.traceId").value("trace-test-123"))
+                .andExpect(jsonPath("$.timestamp").value("2026-12-12T10:00:00Z"))
                 .andExpect(jsonPath("$.errors.name").exists())
                 .andExpect(jsonPath("$.errors.count").exists());
+    }
+
+    @Test
+    void enrichesFrameworkHttpErrorsWithTraceIdAndTimestamp() throws Exception {
+        mockMvc.perform(post("/test/not-found"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.traceId").value("trace-test-123"))
+                .andExpect(jsonPath("$.timestamp").value("2026-12-12T10:00:00Z"));
     }
 
     @Test

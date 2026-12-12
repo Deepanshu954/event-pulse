@@ -2,6 +2,7 @@ package com.eventpulse.modules.auth.security;
 
 import com.eventpulse.modules.auth.domain.Role;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JwtServiceTest {
 
@@ -52,5 +54,16 @@ class JwtServiceTest {
 
         assertThat(jwtService.parseAndValidate(tampered)).isEmpty();
         assertThat(jwtService.parseAndValidate("not.a.jwt")).isEmpty();
+    }
+
+    @Test
+    void rejectsPlaceholderSecretInProdProfile() {
+        MockEnvironment prodEnv = new MockEnvironment().withProperty("spring.profiles.active", "prod");
+        prodEnv.setActiveProfiles("prod");
+        String placeholder = "change-this-production-placeholder-secret-that-is-over-64-bytes-long-for-hs256";
+
+        assertThatThrownBy(() -> new JwtService(placeholder, 900, Clock.systemUTC(), prodEnv))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("placeholder");
     }
 }

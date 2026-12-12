@@ -12,8 +12,12 @@ import com.eventpulse.modules.auth.dto.UserSummaryResponse;
 import com.eventpulse.modules.auth.repository.RefreshTokenRepository;
 import com.eventpulse.modules.auth.repository.UserRepository;
 import com.eventpulse.modules.auth.security.JwtService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -39,6 +43,9 @@ public class AuthService {
     private final JwtService jwtService;
     private final Clock clock;
     private final long refreshTokenTtlDays;
+    private final Counter authFailuresCounter;
+    private final Counter authLockoutsCounter;
+    private final Counter authTokenReuseCounter;
 
     public AuthService(
             UserRepository userRepository,
@@ -46,7 +53,28 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             Clock clock,
-            @Value("${app.jwt.refresh-token-ttl-days:7}") long refreshTokenTtlDays
+            long refreshTokenTtlDays
+    ) {
+        this(
+                userRepository,
+                refreshTokenRepository,
+                passwordEncoder,
+                jwtService,
+                clock,
+                refreshTokenTtlDays,
+                new SimpleMeterRegistry()
+        );
+    }
+
+    @Autowired
+    public AuthService(
+            UserRepository userRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            Clock clock,
+            @Value("${app.jwt.refresh-token-ttl-days:7}") long refreshTokenTtlDays,
+            MeterRegistry meterRegistry
     ) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
@@ -54,6 +82,15 @@ public class AuthService {
         this.jwtService = jwtService;
         this.clock = clock;
         this.refreshTokenTtlDays = refreshTokenTtlDays;
+        this.authFailuresCounter = Counter.builder("eventpulse.auth.failures")
+                .description("Failed authentication attempts")
+                .register(meterRegistry);
+        this.authLockoutsCounter = Counter.builder("eventpulse.auth.lockouts")
+                .description("Account lockouts triggered or enforced")
+                .register(meterRegistry);
+        this.authTokenReuseCounter = Counter.builder("eventpulse.auth.token_reuse")
+                .description("Revoked refresh token reuse detections")
+                .register(meterRegistry);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -81,11 +118,13 @@ public class AuthService {
 
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> {
+                    authFailuresCounter.increment();
                     log.warn("Failed login attempt for unknown email");
                     return new BadCredentialsException("Invalid email or password.");
                 });
 
         if (user.isLocked(now)) {
+            authLockoutsCounter.increment();
             long secondsRemaining = Math.max(1L, Duration.between(now, user.getLockedUntil()).getSeconds());
             log.warn("Blocked login for locked userId={}", user.getId());
             throw new AccountLockedException(
@@ -96,6 +135,10 @@ public class AuthService {
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             user.recordFailedLogin(now, MAX_FAILED_ATTEMPTS, LOCK_DURATION);
+            authFailuresCounter.increment();
+            if (user.isLocked(now)) {
+                authLockoutsCounter.increment();
+            }
             log.warn("Failed password check for userId={} attempts={}", user.getId(), user.getFailedLoginAttempts());
             throw new BadCredentialsException("Invalid email or password.");
         }
@@ -119,6 +162,7 @@ public class AuthService {
 
         if (storedToken.isRevoked()) {
             // Token reuse indicates potential theft: revoke all active sessions for this user.
+            authTokenReuseCounter.increment();
             refreshTokenRepository.revokeAllActiveByUserId(storedToken.getUser().getId(), now);
             log.warn("Refresh token reuse detected for userId={}; revoked all active sessions",
                     storedToken.getUser().getId());

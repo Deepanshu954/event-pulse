@@ -10,6 +10,7 @@ import com.eventpulse.modules.auth.dto.RegisterRequest;
 import com.eventpulse.modules.auth.repository.RefreshTokenRepository;
 import com.eventpulse.modules.auth.repository.UserRepository;
 import com.eventpulse.modules.auth.security.JwtService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,17 +49,27 @@ class AuthServiceTest {
 
     private JwtService jwtService;
     private Clock fixedClock;
+    private SimpleMeterRegistry meterRegistry;
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
         fixedClock = Clock.fixed(Instant.parse("2026-12-12T10:00:00Z"), ZoneOffset.UTC);
+        meterRegistry = new SimpleMeterRegistry();
         jwtService = new JwtService(
                 "test-jwt-secret-key-must-be-at-least-64-characters-long-for-hs256-signing-2026",
                 900,
                 fixedClock
         );
-        authService = new AuthService(userRepository, refreshTokenRepository, passwordEncoder, jwtService, fixedClock, 7);
+        authService = new AuthService(
+                userRepository,
+                refreshTokenRepository,
+                passwordEncoder,
+                jwtService,
+                fixedClock,
+                7,
+                meterRegistry
+        );
     }
 
     @Test
@@ -126,9 +137,12 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("alice@example.com", "wrong")))
                 .isInstanceOf(BadCredentialsException.class);
         assertThat(user.isLocked(now)).isTrue();
+        assertThat(meterRegistry.counter("eventpulse.auth.failures").count()).isEqualTo(1.0);
+        assertThat(meterRegistry.counter("eventpulse.auth.lockouts").count()).isEqualTo(1.0);
 
         assertThatThrownBy(() -> authService.login(new LoginRequest("alice@example.com", "StrongPass123!")))
                 .isInstanceOf(AccountLockedException.class);
+        assertThat(meterRegistry.counter("eventpulse.auth.lockouts").count()).isEqualTo(2.0);
     }
 
     @Test
@@ -152,5 +166,6 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.refresh(rawToken))
                 .isInstanceOf(BadCredentialsException.class);
         verify(refreshTokenRepository).revokeAllActiveByUserId(userId, now);
+        assertThat(meterRegistry.counter("eventpulse.auth.token_reuse").count()).isEqualTo(1.0);
     }
 }

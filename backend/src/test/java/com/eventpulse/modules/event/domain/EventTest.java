@@ -67,5 +67,11 @@ class EventTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> event.addSeats(0))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> event.addSeats(Integer.MAX_VALUE))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maximum");
+        assertThatThrownBy(() -> event.releaseSeats(Integer.MAX_VALUE))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maximum");
     }
 }

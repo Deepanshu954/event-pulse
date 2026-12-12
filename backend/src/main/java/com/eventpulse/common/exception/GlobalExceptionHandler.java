@@ -20,6 +20,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -137,7 +138,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed.");
         problem.setTitle("Validation Error");
         problem.setType(URI.create(ERROR_BASE_URI + "validation-error"));
-        enrichMetadata(problem, null);
+        enrichMetadata(problem, extractRequest(request));
 
         Map<String, String> errors = new LinkedHashMap<>();
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
@@ -160,8 +161,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         );
         problem.setTitle("Malformed Request");
         problem.setType(URI.create(ERROR_BASE_URI + "malformed-request"));
-        enrichMetadata(problem, null);
+        enrichMetadata(problem, extractRequest(request));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+    }
+
+    @Override
+    protected ResponseEntity<Object> createResponseEntity(
+            Object body,
+            HttpHeaders headers,
+            HttpStatusCode statusCode,
+            WebRequest request
+    ) {
+        if (body instanceof ProblemDetail problem) {
+            enrichMetadata(problem, extractRequest(request));
+        }
+        return super.createResponseEntity(body, headers, statusCode, request);
     }
 
     @ExceptionHandler(Exception.class)
@@ -188,6 +202,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setType(URI.create(ERROR_BASE_URI + errorSlug));
         enrichMetadata(problem, request);
         return problem;
+    }
+
+    private HttpServletRequest extractRequest(WebRequest request) {
+        return request instanceof ServletWebRequest servletWebRequest ? servletWebRequest.getRequest() : null;
     }
 
     private void enrichMetadata(ProblemDetail problem, HttpServletRequest request) {

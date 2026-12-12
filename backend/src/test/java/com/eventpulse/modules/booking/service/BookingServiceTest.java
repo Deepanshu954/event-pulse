@@ -16,6 +16,7 @@ import com.eventpulse.modules.booking.repository.BookingRepository;
 import com.eventpulse.modules.event.domain.Event;
 import com.eventpulse.modules.event.domain.EventCategory;
 import com.eventpulse.modules.event.repository.EventRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,17 +55,20 @@ class BookingServiceTest {
     private UserRepository userRepository;
 
     private Clock fixedClock;
+    private SimpleMeterRegistry meterRegistry;
     private BookingService bookingService;
 
     @BeforeEach
     void setUp() {
         fixedClock = Clock.fixed(Instant.parse("2026-12-12T10:00:00Z"), ZoneOffset.UTC);
+        meterRegistry = new SimpleMeterRegistry();
         bookingService = new BookingService(
                 bookingRepository,
                 eventRepository,
                 userRepository,
                 new BookingMapper(fixedClock),
-                fixedClock
+                fixedClock,
+                meterRegistry
         );
     }
 
@@ -100,6 +104,7 @@ class BookingServiceTest {
         assertThat(response.bookingReference()).startsWith("BK-");
         assertThat(response.bookedAt()).isEqualTo(OffsetDateTime.now(fixedClock));
         assertThat(response.cancellable()).isTrue();
+        assertThat(meterRegistry.counter("eventpulse.bookings.confirmed").count()).isEqualTo(1.0);
     }
 
     @Test
@@ -118,6 +123,7 @@ class BookingServiceTest {
                 .isInstanceOf(BusinessConflictException.class)
                 .hasMessageContaining("Only 2 seat");
         assertThat(event.getSeatsAvailable()).isEqualTo(2);
+        assertThat(meterRegistry.counter("eventpulse.bookings.rejected").count()).isEqualTo(1.0);
         verify(bookingRepository, never()).save(any());
     }
 
@@ -195,6 +201,7 @@ class BookingServiceTest {
                 .isInstanceOf(BusinessConflictException.class)
                 .hasMessageContaining("already been cancelled");
         assertThat(event.getSeatsAvailable()).isEqualTo(10);
+        assertThat(meterRegistry.counter("eventpulse.bookings.cancelled").count()).isEqualTo(1.0);
     }
 
     @Test
