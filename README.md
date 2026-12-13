@@ -4,6 +4,21 @@ A full-stack, concurrency-safe **Event Ticket Booking System** crafted with **Ja
 
 ---
 
+## Live Deployment (Vercel Services + Neon Postgres)
+
+- **Live Web App:** https://event-pulse-rose.vercel.app
+- **Interactive Swagger UI:** https://event-pulse-rose.vercel.app/swagger-ui/index.html
+- **Readiness Health Probe:** https://event-pulse-rose.vercel.app/actuator/health/readiness
+- **CI Pipeline (GitHub Actions):** https://github.com/Deepanshu954/event-pulse/actions
+
+**Demo Accounts (pre-seeded in live cloud demo & local `dev`):**
+- **Attendee (`USER`):** `attendee@eventpulse.dev` / `AttendeePass123!`
+- **Admin (`ADMIN`):** `admin@eventpulse.dev` / `AdminPass123!`
+
+> Note: On cold start after idle periods on Vercel Hobby + Neon Serverless Postgres, the first API request wakes the JVM container & Postgres compute (~10–20s), after which requests respond immediately.
+
+---
+
 ## Architecture & Core Features
 
 ```mermaid
@@ -80,10 +95,10 @@ cd frontend && npm run build && npm run lint && npm run test:coverage
 ```
 
 **Observed Results (latest run):**
-- **Backend Unit & Slice (`./mvnw verify -B`):** `53 passed, 0 failed, 0 skipped` (**86.5%** line coverage; enforced `>= 80%` JaCoCo gate)
+- **Backend Unit & Slice (`./mvnw verify -B`):** `56 passed, 0 failed, 0 skipped` (**88.1%** line coverage; enforced `>= 80%` JaCoCo gate)
 - **Backend Testcontainers IT (`./mvnw verify -B`):** `9 passed, 0 failed, 0 skipped` (includes 12-thread concurrent booking stress test & 10-thread concurrent cancel guard against PostgreSQL 16)
 - **Frontend (`npm run test:coverage`):** `16 passed, 0 failed, 0 skipped` (**82.67%** line coverage, 0 `oxlint` warnings, `0` production `npm audit` vulnerabilities)
-- **Containers & Live E2E:** `jlink` backend (`248MB`) + hardened Nginx frontend (`76.9MB`) verified end-to-end via REST API & headless Chromium Playwright (`0` console/CSP/page/5xx errors).
+- **Containers & Live Production E2E (`https://event-pulse-rose.vercel.app` & Docker Compose):** `jlink` backend (`248MB`) + hardened Nginx frontend (`76.9MB`) + live Vercel Services/Neon deployment verified end-to-end via REST API & headless Chromium Playwright (`0` console/CSP/page/5xx errors).
 
 ---
 

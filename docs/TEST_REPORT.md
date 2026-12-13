@@ -1,7 +1,7 @@
 # Test Report — EventPulse
 
-**Verification Date:** 2026-12-12  
-**Environments Verified:** Java 21 bytecode (`--release 21`) on OpenJDK 27, Spring Boot 3.5.16, PostgreSQL 16 (Testcontainers & Docker Compose), React 19 + TypeScript 7 + Vitest 5.1.2 + MSW 3.
+**Verification Date:** 2026-12-13  
+**Environments Verified:** Java 21 bytecode (`--release 21`) on OpenJDK 27, Spring Boot 3.5.16, PostgreSQL 16 (Testcontainers & Docker Compose), Neon Serverless PostgreSQL + Vercel Services (`https://event-pulse-rose.vercel.app`), React 19 + TypeScript 7 + Vitest 5.1.2 + MSW 3.
 
 ---
 
@@ -9,16 +9,17 @@
 
 | Suite | Command | Total | Passed | Failed | Skipped | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| **Backend Unit & Slice (`@WebMvcTest` / Mockito / JUnit 5)** | `./mvnw verify` | 53 | 53 | 0 | 0 | **86.5%** lines (812/939), 59.4% branches |
-| **Backend Integration (`@Testcontainers` PostgreSQL 16)** | `./mvnw verify` | 9 | 9 | 0 | 0 | **67.6%** lines (635/939) |
+| **Backend Unit & Slice (`@WebMvcTest` / Mockito / JUnit 5)** | `./mvnw verify` | 56 | 56 | 0 | 0 | **88.1%** lines (847/961), 59.4% branches |
+| **Backend Integration (`@Testcontainers` PostgreSQL 16)** | `./mvnw verify` | 9 | 9 | 0 | 0 | **66.3%** lines (637/961) |
 | **Frontend Component & MSW Integration (Vitest + RTL)** | `npm run test:coverage` | 16 | 16 | 0 | 0 | **82.67%** lines, 80.83% stmts, 73.67% branches |
-| **Live REST API & Playwright Chromium E2E** | `verify_live_e2e.mjs` against Docker Compose | Full flow | Passed | 0 | 0 | 0 browser console/page/5xx errors |
+| **Live Production & Docker API + Playwright E2E** | `verify_live_e2e.mjs` against `event-pulse-rose.vercel.app` & Compose | Full flow | Passed | 0 | 0 | 0 browser console/page/5xx errors |
 
 ---
 
 ## 2. Backend Test Inventory
 
-### Unit & Controller Slice Suites (`./mvnw verify` — 53 tests, enforced `>= 80%` JaCoCo line threshold)
+### Unit & Controller Slice Suites (`./mvnw verify` — 56 tests, enforced `>= 80%` JaCoCo line threshold)
+- `DatabaseUrlEnvironmentPostProcessorTest` (3): Cloud `DATABASE_URL` / `DATABASE_URL_UNPOOLED` to JDBC/Flyway normalization (even with Neon `POSTGRES_HOST` present), explicit `SPRING_DATASOURCE_URL` opt-out, invalid scheme guard.
 - `GlobalExceptionHandlerTest` (7): RFC 7807 `ProblemDetail` mapping (`404`, `409`, `403`, `400` validation field map with `traceId`, `405` Spring MVC error enrichment via `createResponseEntity`, `409` lock conflict, sanitized `500` with `traceId`).
 - `TraceIdFilterTest` (2): MDC trace ID generation, header propagation, and cleanup.
 - `DemoDataInitializerTest` (2): Idempotent demo user & event seeding.
@@ -59,7 +60,7 @@
 ---
 
 ## 4. Static Security, Container & Live E2E Verification
-- **Backend Verification (`./mvnw verify -B`):** `53/53` unit/slice tests + `9/9` PostgreSQL 16 Testcontainers ITs passing (`0` failures, `0` skips); JaCoCo `jacoco:check` (`>= 80%` line ratio) passed at **86.5%**.
+- **Backend Verification (`./mvnw verify -B`):** `56/56` unit/slice tests + `9/9` PostgreSQL 16 Testcontainers ITs passing (`0` failures, `0` skips); JaCoCo `jacoco:check` (`>= 80%` line ratio) passed at **88.1%**.
 - **Frontend Build & Static Checks (`npm run build && npm run lint && npm audit --omit=dev`):** `0` TypeScript errors, `0` `oxlint` warnings/errors across 52 files, `0` production dependency vulnerabilities.
 - **Container Footprint & Runtime Checks:** `jlink`-optimized backend image **`248MB`**, unprivileged Nginx frontend image **`76.9MB`**, `read_only` backend filesystem, `cap_drop: [ALL]`, and `no-new-privileges` enabled across containers.
-- **Live Docker Stack Verification (`http://localhost:3001` & `http://localhost:8081`):** Verified Nginx security headers (`CSP`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `server_tokens off`), REST auth/booking/cancellation invariants, `/actuator/prometheus` custom metrics, and full Chromium Playwright E2E walkthrough (`0` console errors, `0` uncaught page errors, `0` 5xx responses).
+- **Live Production (`https://event-pulse-rose.vercel.app`) & Docker Stack Verification:** Verified security headers (`CSP`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`), REST auth/booking/cancellation invariants, `/actuator/prometheus` custom metrics, and full Chromium Playwright E2E walkthrough (`0` console errors, `0` uncaught page errors, `0` 5xx responses).
