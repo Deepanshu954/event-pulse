@@ -23,6 +23,7 @@ test-results/
 # IDE & OS
 .idea/
 .vscode/
+.vercel/
 *.iml
 .DS_Store
 Thumbs.db

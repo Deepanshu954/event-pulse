@@ -1,11 +1,13 @@
 spring:
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/${POSTGRES_DB:event_pulse}
-    username: ${POSTGRES_USER}
-    password: ${POSTGRES_PASSWORD}
+    username: ${POSTGRES_USER:eventpulse}
+    password: ${POSTGRES_PASSWORD:}
     hikari:
-      maximum-pool-size: 30
-      minimum-idle: 5
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: ${DB_POOL_MIN:1}
+      max-lifetime: 300000
+      connection-timeout: 15000
   jpa:
     hibernate:
       ddl-auto: validate

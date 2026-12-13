@@ -1,0 +1,11 @@
+.git
+.ai
+.agent_memory
+.env
+docs
+prompts
+backend/target
+frontend/node_modules
+frontend/dist
+frontend/coverage
+*.bundle
