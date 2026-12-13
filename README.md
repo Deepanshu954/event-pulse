@@ -15,8 +15,8 @@ flowchart TD
 ```
 
 - **Authentication & Security**: User registration (`ROLE_USER` enforced) & login, HS256 JWT access tokens (`15m`), rotated SHA-256 hashed `HttpOnly; SameSite=Strict` refresh cookies with reuse detection, 5-attempt account lockout (`423 Locked`), IP rate limiting (`429 Too Many Requests`), and strict security headers (`CSP`, `HSTS`, `nosniff`, `X-Frame-Options: DENY`).
-- **Event Management & Search**: Admin CRUD (`POST`, `PUT`, `DELETE`, `add-seats`), case-insensitive `eventCode` uniqueness enforced via service checks + PostgreSQL partial unique index (`WHERE deleted_at IS NULL`), soft deletion preserving historical bookings, and multi-criteria search (`name`, `venue`, `category`, `dateFrom`, `dateTo`, `minPrice`, `maxPrice`).
-- **Concurrency-Safe Booking & Cancellation**: PostgreSQL `PESSIMISTIC_WRITE` row locks (`SELECT ... FOR UPDATE` with `3000ms` timeout), whole-integer ticket validation (`accept-float-as-int: false`), price snapshotting (`totalPrice = unitPrice * tickets`), past-event blocking, owner-only pre-start cancellation returning seats atomically, and RFC 7807 `ProblemDetail` error handling.
+- **Event Management & Search**: Admin CRUD (`POST`, `PUT`, `DELETE`, `add-seats`), case-insensitive `eventCode` uniqueness enforced via service checks + PostgreSQL partial unique index (`WHERE deleted_at IS NULL`), soft deletion preserving historical bookings, PostgreSQL `pg_trgm` GIN indexes for fast substring search, and multi-criteria search (`name`, `venue`, `category`, `dateFrom`/`startDate`, `dateTo`/`endDate` supporting ISO-8601 or `YYYY-MM-DD`, `minPrice`, `maxPrice`).
+- **Concurrency-Safe Booking & Cancellation**: PostgreSQL `PESSIMISTIC_WRITE` row locks (`SELECT ... FOR UPDATE` with `3000ms` timeout), whole-integer ticket validation (`accept-float-as-int: false`), price snapshotting (`totalPrice = unitPrice * tickets`), past-event blocking, owner-only pre-start cancellation returning seats atomically, custom Micrometer business counters (`eventpulse.bookings.*`, `eventpulse.auth.*`), and RFC 7807 `ProblemDetail` error handling.
 
 ---
 
@@ -80,10 +80,10 @@ cd frontend && npm run build && npm run lint && npm run test:coverage
 ```
 
 **Observed Results (latest run):**
-- **Backend Unit & Slice (`./mvnw test`):** `49 passed, 0 failed, 0 skipped` (**86.6%** line coverage)
-- **Backend Testcontainers IT (`./mvnw verify`):** `9 passed, 0 failed, 0 skipped` (includes 12-thread concurrent booking stress test & 10-thread concurrent cancel guard against PostgreSQL 16)
-- **Frontend (`npm run test:coverage`):** `14 passed, 0 failed, 0 skipped` (**81.51%** line coverage, 0 lint warnings)
-- **Playwright Live Docker E2E:** Passed end-to-end across all roles and modals with `0` console errors.
+- **Backend Unit & Slice (`./mvnw verify -B`):** `53 passed, 0 failed, 0 skipped` (**86.5%** line coverage; enforced `>= 80%` JaCoCo gate)
+- **Backend Testcontainers IT (`./mvnw verify -B`):** `9 passed, 0 failed, 0 skipped` (includes 12-thread concurrent booking stress test & 10-thread concurrent cancel guard against PostgreSQL 16)
+- **Frontend (`npm run test:coverage`):** `16 passed, 0 failed, 0 skipped` (**82.67%** line coverage, 0 `oxlint` warnings, `0` production `npm audit` vulnerabilities)
+- **Containers & Live E2E:** `jlink` backend (`248MB`) + hardened Nginx frontend (`76.9MB`) verified end-to-end via REST API & headless Chromium Playwright (`0` console/CSP/page/5xx errors).
 
 ---
 
@@ -112,7 +112,7 @@ cd frontend && npm run build && npm run lint && npm run test:coverage
 - **Antigravity (powered by Gemini)**: Used as an AI engineering partner across architecture planning, test-first implementation, browser verification, and documentation.
 
 ### How AI Was Used
-1. **Requirements Analysis & Design Blueprints**: Analyzed the assessment specification and produced modular monolith architecture diagrams, PostgreSQL partial-index schema design, OpenAPI 3.1 contracts, ADRs, and vertical-slice TDD task lists in `.ai/design/`.
+1. **Requirements Analysis & Design Blueprints**: Analyzed the assessment specification and produced modular monolith architecture diagrams, PostgreSQL partial-index schema design, OpenAPI 3.1 contracts (`openapi.yaml`), Architecture Decision Records (`docs/adr/`), and visual design specifications (`DESIGN.md`).
 2. **Strict TDD (Red → Green → Refactor)**: Wrote failing unit, `@WebMvcTest`, and PostgreSQL Testcontainers tests before implementing each backend slice (`GlobalExceptionHandler`, `Auth`, `Event`, `Booking`), verifying real test failures before committing green implementations with `Co-authored-by` trailers.
 3. **Frontend Implementation & Verification**: Built the React 19 + TypeScript + Tailwind CSS v4 SPA with Vitest + MSW integration tests, followed by live Playwright verification against the containerized stack.
 4. **Edge-Case & Security Catching**: AI-assisted testing uncovered and resolved real subtle bugs—such as Jackson silently truncating decimal ticket inputs (`2.5 -> 2`) unless `accept-float-as-int: false` is configured, `AuthRateLimitFilter` trusting client-spoofable `X-Forwarded-For` headers, and a React Router logout redirect race condition when switching from Attendee to Admin sessions.

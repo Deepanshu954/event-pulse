@@ -75,7 +75,7 @@ components:
         category: { $ref: '#/components/schemas/EventCategory' }
         eventDateTime: { type: string, format: date-time }
         ticketPrice: { type: number, minimum: 0 }
-        seatsAvailable: { type: integer, minimum: 1 }
+        seatsAvailable: { type: integer, minimum: 1, maximum: 1000000 }
     UpdateEventRequest:
       type: object
       required: [eventCode, name, venue, category, eventDateTime, ticketPrice, seatsAvailable]
@@ -87,12 +87,12 @@ components:
         category: { $ref: '#/components/schemas/EventCategory' }
         eventDateTime: { type: string, format: date-time }
         ticketPrice: { type: number, minimum: 0 }
-        seatsAvailable: { type: integer, minimum: 0 }
+        seatsAvailable: { type: integer, minimum: 0, maximum: 1000000 }
     AddSeatsRequest:
       type: object
       required: [seats]
       properties:
-        seats: { type: integer, minimum: 1, example: 50 }
+        seats: { type: integer, minimum: 1, maximum: 1000000, example: 50 }
     BookTicketsRequest:
       type: object
       required: [tickets]
@@ -223,10 +223,20 @@ paths:
           schema: { $ref: '#/components/schemas/EventCategory' }
         - name: dateFrom
           in: query
-          schema: { type: string, format: date-time }
+          description: Inclusive start date-time (ISO-8601) or date-only (YYYY-MM-DD, start of UTC day)
+          schema: { type: string }
         - name: dateTo
           in: query
-          schema: { type: string, format: date-time }
+          description: Inclusive end date-time (ISO-8601) or date-only (YYYY-MM-DD, end of UTC day)
+          schema: { type: string }
+        - name: startDate
+          in: query
+          description: Optional alias for dateFrom
+          schema: { type: string }
+        - name: endDate
+          in: query
+          description: Optional alias for dateTo
+          schema: { type: string }
         - name: minPrice
           in: query
           schema: { type: number }

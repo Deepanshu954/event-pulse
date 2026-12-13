@@ -25,7 +25,7 @@ All errors conform to **RFC 7807 `ProblemDetail`** (`application/problem+json`) 
 |---|---|---|---|---|
 | `POST` | `/api/events` | `ADMIN` only | Create a new upcoming event (enforces unique `eventCode` & future date) | `201`, `400`, `401`, `403`, `409` |
 | `GET` | `/api/events` | Authenticated | List upcoming non-deleted events (`?page=0&size=12&sort=eventDateTime,asc`) | `200`, `401` |
-| `GET` | `/api/events/search` | Authenticated | Filter upcoming events by `name`, `venue`, `category`, `dateFrom`, `dateTo`, `minPrice`, `maxPrice` | `200`, `400`, `401` |
+| `GET` | `/api/events/search` | Authenticated | Filter upcoming events by `name`, `venue`, `category`, `dateFrom`/`startDate`, `dateTo`/`endDate` (ISO-8601 or `YYYY-MM-DD`), `minPrice`, `maxPrice` | `200`, `400`, `401` |
 | `GET` | `/api/events/{id}` | Authenticated | Retrieve single active event details | `200`, `401`, `404` |
 | `PUT` | `/api/events/{id}` | `ADMIN` only | Update event details (enforces unique `eventCode` across other active events) | `200`, `400`, `401`, `403`, `404`, `409` |
 | `DELETE` | `/api/events/{id}` | `ADMIN` only | Soft-delete an event (`deleted_at`) while preserving historical booking receipts | `204`, `401`, `403`, `404` |
