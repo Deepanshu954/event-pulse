@@ -28,12 +28,7 @@ test-results/
 Thumbs.db
 
 # Ephemeral AI Scratch & Agent Memory
-.ai/progress/
-.ai/scratch/
-.ai/review/
-.ai/secure/
-.ai/prepare/
-.ai/deploy/
+.ai/
 .agent_memory/
 knowledge_graph.sqlite
 
