@@ -36,3 +36,6 @@ knowledge_graph.sqlite
 # Logs
 *.log
 logs/
+.vercel
+.env.local
+.env.*.local

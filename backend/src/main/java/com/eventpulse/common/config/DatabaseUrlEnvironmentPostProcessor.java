@@ -22,10 +22,8 @@ public class DatabaseUrlEnvironmentPostProcessor implements EnvironmentPostProce
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
-        String postgresHost = environment.getProperty("POSTGRES_HOST");
         String explicitJdbcUrl = environment.getProperty("SPRING_DATASOURCE_URL");
-        if ((postgresHost != null && !postgresHost.isBlank())
-                || (explicitJdbcUrl != null && !explicitJdbcUrl.isBlank())) {
+        if (explicitJdbcUrl != null && !explicitJdbcUrl.isBlank()) {
             return;
         }
 

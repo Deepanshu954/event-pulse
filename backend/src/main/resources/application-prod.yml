@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/${POSTGRES_DB:event_pulse}
+    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/${POSTGRES_DB:${POSTGRES_DATABASE:event_pulse}}
     username: ${POSTGRES_USER:eventpulse}
     password: ${POSTGRES_PASSWORD:}
     hikari:
