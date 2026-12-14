@@ -30,7 +30,7 @@ Detailed architecture diagrams (dependency DAG, security filter chain, and lock 
 | **Database** | PostgreSQL 16 (`pg_trgm`, partial unique indexes, `CHECK` constraints, `booking_reference_seq`) |
 | **Frontend** | React 19, TypeScript 7, Vite 8, Tailwind CSS v4, TanStack Query, Zustand, React Hook Form, Zod, Lucide React |
 | **Testing** | JUnit 5, Mockito, AssertJ, `@WebMvcTest`, Testcontainers PostgreSQL, Vitest, React Testing Library, MSW 3 |
-| **DevOps** | Non-root `jlink` JRE backend (`248MB`) + unprivileged Nginx (`76.9MB`), Docker Compose (`compose.yaml` + `compose.prod.yaml`), GitHub Actions CI |
+| **DevOps** | Non-root `jlink` JRE backend (`249MB`) + unprivileged Nginx (`76.9MB`), Docker Compose (`compose.yaml` + `compose.prod.yaml`), GitHub Actions CI |
 
 ---
 
@@ -87,9 +87,8 @@ cd frontend && npm ci && npm run build && npm run lint && npm run test:coverage 
 - **Backend Unit, Combinatorial Matrix & Slice (`./mvnw clean verify -B`):** `895 passed, 0 failed, 0 skipped` (**88.93%** line coverage, **89.12%** instruction coverage, **75.90%** branch coverage; JaCoCo `>= 80%` check passed)
 - **Backend Testcontainers PostgreSQL IT (`./mvnw clean verify -B`):** `32 passed, 0 failed, 0 skipped` (includes concurrent booking & 25-thread sequence reference stress test, double-cancel, idempotency retry storm, concurrent refresh-token race, 16-case PostgreSQL search query matrix, edit-after-booking conservation, and scheduled token/idempotency maintenance cleanup)
 - **Frontend (`npm run build && npm run lint && npm run test:coverage && npm audit --omit=dev`):** `324 passed, 0 failed, 0 skipped` across `11` Vitest files (**88.77%** lines, **87.10%** statements, **84.54%** functions, **82.39%** branches; `0` oxlint warnings/errors across `57` files; `0` production `npm audit` vulnerabilities)
-- **Docker Compose Build & Live HTTP Smoke:** `event-pulse-backend:latest` (`248MB`) + `event-pulse-frontend:latest` (`76.9MB`) built cleanly (`52s` with scoped runtime resolution), verified `ZERO_DEMO_PASS_IN_DIST`, `NGINX_EDGE_HARDENING_OK` (`404` on `/v3/api-docs`, `/swagger-ui.html`, `/actuator/health`), `FAILFAST_WEAK_DB_OK`, `PROD_STACK_VERIFIED_OK` (no exposed `postgres`/`backend` host ports and `APP_SEED_ENABLED=false`), and `ALL_LIVE_DOCKER_SMOKE_TESTS_PASSED`.
-
-> **Historical External Check Note:** Prior pre-audit cloud verification against `https://event-pulse-rose.vercel.app` was recorded on `2026-12-13` and has not been re-executed after `v1.1.0` hardening changes.
+- **Docker Compose & GitHub Actions CI (`v1.2.1`):** `event-pulse-backend:latest` (`249MB`, `uid=100(spring)`) + `event-pulse-frontend:latest` (`76.9MB`, `uid=101(nginx)`) built cleanly (`57.7s`); verified non-root UIDs, `APP_SEED_ENABLED=false`, Nginx `404` edge rules on `/v3/api-docs` & `/actuator/health`, and 4/4 passing jobs in GitHub Actions CI run `49303471948` (`security-and-contracts` with `trivy-action@v0.36.0`, `backend-verify`, `frontend-verify`, `docker-build-verify`).
+- **Live Cloud Deployment (`https://event-pulse-rose.vercel.app`):** Verified `18/18` HTTPS E2E checks on Vercel Services + Neon PostgreSQL `18.7` (`Flyway V3`, deployment `dpl_FXshbi45g5bvvneXwNXXT8n5HDBM`), including cold readiness (`15.196s`), warm API steps (`0.376s–0.928s`), atomic booking + `Idempotency-Key` replay, cancellation seat restoration, `Origin` CSRF `403` enforcement, refresh rotation, and logout (`Chrome DevTools` interactive browser check remains blocked by missing local remote debugging port).
 
 ---
 

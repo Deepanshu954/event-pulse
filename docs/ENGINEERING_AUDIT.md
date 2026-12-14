@@ -150,9 +150,9 @@ Audited REST controllers against [`openapi.yaml`](../openapi.yaml), [`docs/API.m
 
 ## 13. DevOps Review
 
-- **Containers:** Backend uses custom `jlink` JRE on Alpine (`248MB`, `USER spring:spring`); frontend uses `nginxinc/nginx-unprivileged:1.27-alpine` (`76.9MB`). Both containers run cleanly with `read_only: true` root filesystems (`tmpfs` mounts for `/tmp` and `/var/cache/nginx`), `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit`, and `mem_limit`.
+- **Containers:** Backend uses custom `jlink` JRE on Alpine (`249MB`, `USER spring:spring`); frontend uses `nginxinc/nginx-unprivileged:1.27-alpine` (`76.9MB`, `USER nginx`). Both containers run cleanly with `read_only: true` root filesystems (`tmpfs` mounts for `/tmp` and `/var/cache/nginx`), `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit`, and `mem_limit`.
 - **Compose Exposure:** `compose.yaml` binds PostgreSQL (`5432`) and backend (`8080`) strictly to `127.0.0.1` with explicit `start_period: 30s` on backend readiness; [`compose.prod.yaml`](../compose.prod.yaml) removes host port bindings from Postgres and backend completely, requires `POSTGRES_PASSWORD`, `JWT_SECRET`, and `CORS_ALLOWED_ORIGINS` without defaults, and forces `SPRING_PROFILES_ACTIVE=prod`, `COOKIE_SECURE=true`, `APP_SEED_ENABLED=false`, and `SWAGGER_UI_ENABLED=false`.
-- **CI Pipeline ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)):** Runs `./mvnw verify -B` (unit + Testcontainers + JaCoCo >= 80%), frontend `build`, `lint`, `test:coverage` (enforcing 80%/80%/80%/70% coverage thresholds), `npm audit --omit=dev --audit-level=high`, OpenAPI YAML contract check, Trivy filesystem vuln/secret/misconfig scan, and Compose dev + prod config validation + image builds.
+- **CI Pipeline ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)):** Runs `./mvnw verify -B` (unit + Testcontainers + JaCoCo >= 80%), frontend `build`, `lint`, `test:coverage` (enforcing 80%/80%/80%/70% coverage thresholds), `npm audit --omit=dev --audit-level=high`, OpenAPI YAML contract check, JDK/Maven cache + Trivy (`v0.36.0`) filesystem vuln/secret/misconfig scan, and Compose dev + prod config validation + image builds.
 
 ---
 
@@ -162,11 +162,12 @@ Audited REST controllers against [`openapi.yaml`](../openapi.yaml), [`docs/API.m
 |---|---|---:|---:|---:|---:|---|
 | Backend Unit, Matrix & Slice | `cd backend && ./mvnw clean verify -B` | 895 | 895 | 0 | 0 | **88.93%** lines (`1060/1192`), **89.12%** instructions (`4982/5590`), **75.90%** branches (`337/444`), **82.94%** methods (`248/299`); `jacoco:check >= 0.80` **PASS** |
 | Backend PostgreSQL ITs | `cd backend && ./mvnw clean verify -B` | 32 | 32 | 0 | 0 | **69.97%** lines (`834/1192`), **67.01%** instructions (`3746/5590`), **40.54%** branches (`180/444`); Testcontainers Postgres 16.15 **PASS** |
-| Frontend Build & Lint | `cd frontend && npm run build && npm run lint` | — | — | 0 | 0 | `vite build` `1.08s` (`2469` modules); `oxlint` `0` warnings / `0` errors across `57` files |
+| Frontend Build & Lint | `cd frontend && npm run build && npm run lint` | — | — | 0 | 0 | `vite build` `336ms` (`2469` modules); `oxlint` `0` warnings / `0` errors across `57` files |
 | Frontend Vitest + MSW | `cd frontend && npm run test:coverage` | 324 | 324 | 0 | 0 | **88.77%** lines, **87.10%** statements, **84.54%** functions, **82.39%** branches (`11` files) |
 | Frontend Dependency Audit | `cd frontend && npm audit --omit=dev` | — | — | — | — | `found 0 vulnerabilities` |
 | Docker Compose Dev & Prod Config | `docker compose config -q` + prod override check | — | — | — | — | Valid YAML & required-env fail-fast (`COMPOSE_CONFIG_BOTH_OK`) |
-| Docker Images & Live HTTP Smoke | `docker compose build` + `.env` smoke + `compose.prod.yaml` runtime check | 13 | 13 | 0 | 0 | Backend `248MB`, Frontend `76.9MB`; `ZERO_DEMO_PASS_IN_DIST`; `NGINX_EDGE_HARDENING_OK`; `FAILFAST_WEAK_DB_OK`; `ALL_LIVE_DOCKER_SMOKE_TESTS_PASSED`; `PROD_STACK_VERIFIED_OK` |
+| Docker Images & Live HTTP Smoke | `docker compose build` + `.env` smoke + `compose.prod.yaml` runtime check | 13+ | Passed | 0 | 0 | Backend `249MB`, Frontend `76.9MB`; `ZERO_DEMO_PASS_IN_DIST`; `NGINX_EDGE_HARDENING_OK`; `FAILFAST_WEAK_DB_OK`; `ALL_LIVE_DOCKER_SMOKE_TESTS_PASSED`; `PROD_STACK_VERIFIED_OK` |
+| GitHub Actions CI & Live Vercel Cloud (`v1.2.1`) | `gh run view 49303471948` & `https://event-pulse-rose.vercel.app` (`dpl_FXshbi45g5bvvneXwNXXT8n5HDBM`) | 4 jobs + 18 HTTP | Passed | 0 | 0 | CI 4/4 jobs green (`security-and-contracts` `52s`, `backend-verify` `1m17s`, `frontend-verify` `40s`, `docker-build-verify` `57s`); `LIVE_FINAL_VERCEL_E2E_PASSED` |
 
 ---
 
@@ -276,14 +277,26 @@ Audited REST controllers against [`openapi.yaml`](../openapi.yaml), [`docs/API.m
   - Tuned Hikari (`minimum-idle: 2`, `keepalive-time: 60000`, `idle-timeout: 180000`) and response compression (`min-response-size: 512`), and replaced bloated `dependency:go-offline` in `backend/Dockerfile` with scoped `dependency:resolve -DincludeScope=runtime -B`.
   - Removed blocking `await queryClient.invalidateQueries(...)` chains across booking/cancellation/admin mutations (immediate `setQueriesData` cache patch + background invalidation), initialized `isHydrated: !hasSessionHint()`, preloaded lazy route chunks concurrently with boot refresh and on nav hover/focus, and set `staleTime: 30_000` + `refetchOnWindowFocus: false`.
 
+### Issue 14 (`v1.2.1` Release Validation): CI Trivy Tag/Rate-Limit, Transitive Java CVEs, `DS-0002`, and Vercel `APP_SEED_ENABLED` Startup Failure
+- **Files:** [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), [`backend/pom.xml`](../backend/pom.xml), [`frontend/Dockerfile`](../frontend/Dockerfile), [`backend/Dockerfile`](../backend/Dockerfile)
+- **Actual Problems Found on Release Push:**
+  1. `security-and-contracts` failed in CI run `49299868513` (`Unable to resolve action aquasecurity/trivy-action@0.30.0` — upstream release tags use the `v` prefix) and lacked a warm `~/.m2` cache, risking Maven Central `429 Too Many Requests` during Trivy `pom.xml` scanning.
+  2. Live Vercel container (`dpl_8dguDY2xG2xoLHU6XwFcw6oXrfXr`) initially crashed with `HTTP 500 FUNCTION_INVOCATION_FAILED` because Vercel's prior deployment config still held `APP_SEED_ENABLED=true`, triggering `ProductionConfigurationValidator` fail-fast on startup.
+  3. Local Trivy audit flagged `14` `CRITICAL`/`HIGH` Java CVEs in Spring Boot `3.5.16` transitive dependencies (`tomcat-embed-core`, `jackson-core`/`databind`, `postgresql`, `spring-webmvc`) and `DS-0002` (`USER` instruction not explicit in `frontend/Dockerfile`).
+- **Implemented Solutions & Verified Results:**
+  - Updated `.github/workflows/ci.yml` to `aquasecurity/trivy-action@v0.36.0` preceded by `actions/setup-java@v4` (`cache: maven`) + `./mvnw dependency:resolve -B`.
+  - Pinned `<tomcat.version>10.1.63</tomcat.version>`, `<jackson-bom.version>2.21.10</jackson-bom.version>`, and `<postgresql.version>42.7.15</postgresql.version>` in `backend/pom.xml`, eliminating `12/14` Java CVEs cleanly (leaving only `CVE-2026-47884` & `CVE-2026-47890` on `spring-webmvc 6.2.19`, affecting unused `XsltView` and `SSE` paths whose fix requires Spring Framework 7).
+  - Added explicit `USER nginx` (`uid=101`) to `frontend/Dockerfile`, reducing Trivy Dockerfile & secret findings to `0` across the repository.
+  - Set `APP_SEED_ENABLED=false` across Vercel `Production` and `Preview`, reducing remote container build duration to `1m 37s` (`dpl_FXshbi45g5bvvneXwNXXT8n5HDBM`) with Flyway `V3` applied on Neon PostgreSQL `18.7` and all `18` live HTTP E2E checks passing (`LIVE_FINAL_VERCEL_E2E_PASSED`).
+
 ---
 
 ## 17. Remaining Issues & Gaps
 
 - **In-Memory Rate Limiter Single-Instance Scope:** `AuthRateLimitFilter` remains JVM-local (`ConcurrentHashMap`). **Multi-replica cloud deployments** will each maintain separate 30 req/min counters unless fronted by an edge/Redis rate limiter.
 - **`prompts/antigravity-session-transcript.jsonl` Historical Local Dev Tokens:** Lines `527` and `533` still contain two short-lived dev JWT outputs from an earlier session (`v1.0.0`) because rewriting committed history or mutating archived transcripts requires explicit owner authorization. In production and updated local `.env`, cryptographically independent random secrets are provisioned so those historical ephemeral tokens are invalid.
-- **CI External Steps (`Trivy`, GitHub Actions Run):** `.github/workflows/ci.yml` syntax and OpenAPI Ruby validation script (`YAML.safe_load`) passed locally; actual GitHub-hosted runner Trivy execution awaits push.
-- **Chrome DevTools Live Browser UI Check (`v1.1.0`):** Real-browser walkthrough against `http://localhost:3099` was **Blocked by environment** (`DevToolsActivePort` missing because Chrome remote debugging was not active). Frontend behavior remains verified at the component/MSW layer (`324/324` Vitest tests) and container Nginx/HTTP layer (`ZERO_DEMO_PASS_IN_DIST`, `NGINX_EDGE_HARDENING_OK`, `ALL_LIVE_DOCKER_SMOKE_TESTS_PASSED`); the prior `2026-12-13` Vercel/Playwright check has not been re-executed post-audit.
+- **Spring Framework `6.2.19` Advisories (`CVE-2026-47884`, `CVE-2026-47890`):** Both advisories target `XsltView` and `SSE` paths unused by EventPulse and require Spring Framework `7.0.9` (major framework generation jump outside Spring Boot `3.5.x`); all `12` patchable Tomcat, Jackson, and PostgreSQL JDBC CVEs were remediated.
+- **Chrome DevTools Live Browser UI Check (`v1.1.0`/`v1.2.1`):** Real-browser walkthrough against Chrome DevTools MCP was **Blocked by environment** (`DevToolsActivePort` missing because Chrome remote debugging was not active). Frontend behavior remains verified via Vitest + MSW (`324/324`), Nginx container HTTP checks, and live Vercel HTTPS REST E2E (`18/18`).
 
 ---
 
@@ -319,11 +332,12 @@ Audited REST controllers against [`openapi.yaml`](../openapi.yaml), [`docs/API.m
 | **Backend build & zero-warning compile** | `cd backend && ./mvnw clean verify -B` | **Pass** | **Verified:** Compiled 67 main + 33 test files (`--release 21`), 0 `javac` compiler warnings |
 | **Backend unit, matrix & slice tests** | `cd backend && ./mvnw clean verify -B` | **Pass** | **Verified:** 895 tests run, 0 failures, 0 skipped; JaCoCo **88.93%** lines (`1060/1192`), **89.12%** instructions, **75.90%** branches; `jacoco:check >= 0.80` passed |
 | **PostgreSQL 16 integration & concurrency tests** | `cd backend && ./mvnw clean verify -B` | **Pass** | **Verified:** 32 Testcontainers ITs run, 0 failures, 0 skipped; **69.97%** lines; verified booking/reference stress (25 threads), double-cancel, idempotency storm, refresh race, 16 PostgreSQL search query matrices, metadata edit + cancel, and scheduled cleanup queries |
-| **Frontend build (`tsc` + Vite)** | `cd frontend && npm run build` | **Pass** | **Verified:** Built cleanly in `1.08s` (`2469` modules); `ZERO_DEMO_PASS_IN_DIST` confirmed across Nginx dist assets |
+| **Frontend build (`tsc` + Vite)** | `cd frontend && npm run build` | **Pass** | **Verified:** Built cleanly (`336ms` Vite build, `2469` modules); `ZERO_DEMO_PASS_IN_DIST` confirmed across Nginx dist assets |
 | **Frontend lint (`oxlint`)** | `cd frontend && npm run lint` | **Pass** | **Verified:** `0` warnings, `0` errors across `57` files (`116` rules) |
 | **Frontend tests & coverage thresholds** | `cd frontend && npm run test:coverage` | **Pass** | **Verified:** 11 files / 324 tests passed (`0` failed, `0` skipped); **88.77%** lines, **87.10%** stmts, **84.54%** funcs, **82.39%** branches |
 | **Frontend dependency security audit** | `cd frontend && npm audit --omit=dev` | **Pass** | **Verified:** `found 0 vulnerabilities` |
-| **YAML, JSON & Compose configs** | `YAML.safe_load` + `docker compose config -q` (dev & prod) | **Pass** | **Verified:** `YAML_OPENAPI_OK`; `COMPOSE_CONFIG_BOTH_OK`, `PROD_COMPOSE_CONFIG_OK` |
-| **Docker Compose dev & prod runtime** | `.env` compose smoke + Nginx edge `404` + `compose.prod.yaml` fail-fast & runtime boot | **Pass** | **Verified:** `FAILFAST_WEAK_DB_OK`; `NGINX_EDGE_HARDENING_OK`; `PROD_STACK_VERIFIED_OK` (`0` host ports on `postgres`/`backend`, `401` on demo creds, `404` on `/v3/api-docs`); `ALL_LIVE_DOCKER_SMOKE_TESTS_PASSED` |
-| **CI Trivy scan & GitHub Actions remote runner** | `.github/workflows/ci.yml` | **Partially verified** | **Partially verified:** Workflow YAML syntax & local OpenAPI/test/audit/Compose checks verified; hosted Trivy execution awaits CI push |
-| **Chrome DevTools live browser UI (`v1.1.0`)** | Browser subagent on `http://localhost:3099` | **Blocked** | **Blocked by environment:** Chrome `DevToolsActivePort` missing (remote debugging not enabled); Vercel cloud (`v1.1.0`) **Not verified** |
+| **YAML, JSON & Compose configs** | `YAML.safe_load` + `docker compose config -q` (dev & prod) | **Pass** | **Verified:** `ci.yml` & `openapi.yaml` valid; `docker compose config -q` passed for both dev and prod |
+| **Docker Compose dev & prod runtime** | `docker compose build` + `compose.prod.yaml` (`ep-prod-final`) + Nginx `404` checks | **Pass** | **Verified:** `event-pulse-backend` (`249MB`, `uid=100(spring)`), `event-pulse-frontend` (`76.9MB`, `uid=101(nginx)`), `/` `200`, `/v3/api-docs` & `/actuator/health` `404`, `PROD_STACK_VERIFIED_OK` |
+| **CI Trivy scan & GitHub Actions remote runner** | `gh run view 49303471948` (`.github/workflows/ci.yml`) & `trivy fs` | **Pass** | **Verified:** 4/4 CI jobs passed (`security-and-contracts` `52s`, `backend-verify` `1m17s`, `frontend-verify` `40s`, `docker-build-verify` `57s`); Trivy reported `0` secrets, `0` Docker misconfigs, `0` npm vulns, and `2` upstream-major-only `spring-webmvc 6.2.19` advisories (unused XSLT/SSE) |
+| **Live Vercel Production Deployment (`v1.2.1`)** | Live Python E2E script on `https://event-pulse-rose.vercel.app` (`dpl_FXshbi45g5bvvneXwNXXT8n5HDBM`) | **Pass** | **Verified:** `LIVE_FINAL_VERCEL_E2E_PASSED` (`18/18` checks: Flyway `V3` on Neon PG 18.7, `APP_SEED_ENABLED=false`, warm readiness `0.376s–0.454s`, register/login `0.44s–0.93s`, booking + idempotency + cancel + seat restoration, evil-origin `403`, refresh rotation, logout) |
+| **Chrome DevTools live browser UI** | Browser subagent on `http://localhost:3099` | **Blocked** | **Blocked by environment:** Chrome `DevToolsActivePort` missing (remote debugging not active) |
