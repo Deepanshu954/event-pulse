@@ -15,6 +15,8 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx-security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
+USER nginx
+
 EXPOSE 8080
 
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
