@@ -8,10 +8,12 @@ import com.eventpulse.modules.auth.domain.Role;
 import com.eventpulse.modules.auth.domain.User;
 import com.eventpulse.modules.auth.repository.UserRepository;
 import com.eventpulse.modules.booking.domain.Booking;
+import com.eventpulse.modules.booking.domain.BookingIdempotencyKey;
 import com.eventpulse.modules.booking.domain.BookingStatus;
 import com.eventpulse.modules.booking.dto.BookTicketsRequest;
 import com.eventpulse.modules.booking.dto.BookingResponse;
 import com.eventpulse.modules.booking.mapper.BookingMapper;
+import com.eventpulse.modules.booking.repository.BookingIdempotencyKeyRepository;
 import com.eventpulse.modules.booking.repository.BookingRepository;
 import com.eventpulse.modules.event.domain.Event;
 import com.eventpulse.modules.event.domain.EventCategory;
@@ -49,6 +51,9 @@ class BookingServiceTest {
     private BookingRepository bookingRepository;
 
     @Mock
+    private BookingIdempotencyKeyRepository idempotencyKeyRepository;
+
+    @Mock
     private EventRepository eventRepository;
 
     @Mock
@@ -64,6 +69,7 @@ class BookingServiceTest {
         meterRegistry = new SimpleMeterRegistry();
         bookingService = new BookingService(
                 bookingRepository,
+                idempotencyKeyRepository,
                 eventRepository,
                 userRepository,
                 new BookingMapper(fixedClock),
@@ -182,7 +188,8 @@ class BookingServiceTest {
         User owner = new User("Alice", "alice@example.com", "$2a$12$hash", Role.USER);
         ReflectionTestUtils.setField(owner, "id", ownerId);
         OffsetDateTime now = OffsetDateTime.now(fixedClock);
-        Event event = new Event("EVT-1", "Concert", null, "Arena", EventCategory.CONCERT, now.plusDays(4), BigDecimal.TEN, 8, null);
+        Event event = new Event("EVT-1", "Concert", null, "Arena", EventCategory.CONCERT, now.plusDays(4), BigDecimal.TEN, 10, null);
+        event.reserveSeats(2);
         ReflectionTestUtils.setField(event, "id", eventId);
 
         Booking booking = new Booking("BK-2026-CANCEL", owner, event, 2, BigDecimal.TEN, now.minusHours(2));
@@ -228,5 +235,46 @@ class BookingServiceTest {
                 .isInstanceOf(BusinessConflictException.class)
                 .hasMessageContaining("after the event has started");
         assertThat(startedEvent.getSeatsAvailable()).isEqualTo(8);
+    }
+
+    @Test
+    void replaysExistingBookingForMatchingIdempotencyKeyAndRejectsPayloadMismatch() {
+        UUID userId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.now(fixedClock);
+
+        User owner = new User("Alice", "alice@example.com", "$2a$12$hash", Role.USER);
+        ReflectionTestUtils.setField(owner, "id", userId);
+        Event event = new Event("EVT-1", "Concert", null, "Arena", EventCategory.CONCERT, now.plusDays(4), BigDecimal.TEN, 8, null);
+        ReflectionTestUtils.setField(event, "id", eventId);
+
+        Booking existingBooking = new Booking("BK-2026-00RS-7K4M9", owner, event, 2, BigDecimal.TEN, now);
+        ReflectionTestUtils.setField(existingBooking, "id", bookingId);
+        BookingIdempotencyKey keyRecord = new BookingIdempotencyKey(
+                userId, "idem-key-123", eventId, 2, existingBooking, now, now.plusHours(24)
+        );
+
+        when(idempotencyKeyRepository.findWithBookingByUserIdAndIdempotencyKey(userId, "idem-key-123"))
+                .thenReturn(Optional.of(keyRecord));
+
+        BookingResult replayed = bookingService.bookTicketsIdempotent(
+                eventId, userId, new BookTicketsRequest(2), "  idem-key-123  "
+        );
+        assertThat(replayed.replayed()).isTrue();
+        assertThat(replayed.booking().id()).isEqualTo(bookingId);
+        verify(eventRepository, never()).findActiveByIdForUpdate(any());
+
+        assertThatThrownBy(() -> bookingService.bookTicketsIdempotent(
+                eventId, userId, new BookTicketsRequest(4), "idem-key-123"
+        ))
+                .isInstanceOf(BusinessConflictException.class)
+                .hasMessageContaining("different booking request");
+
+        assertThatThrownBy(() -> bookingService.bookTicketsIdempotent(
+                eventId, userId, new BookTicketsRequest(1), "k".repeat(129)
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("128 characters");
     }
 }

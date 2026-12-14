@@ -43,4 +43,27 @@ class AuthRateLimitFilterTest {
         assertThat(blockedRes.getContentAsString()).contains("Too Many Requests");
         verify(chain, times(2)).doFilter(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    void enforcesHardCapEvictionAndRateLimitsRefreshWithNormalizedPath() throws Exception {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-12T10:00:00Z"), ZoneOffset.UTC);
+        AuthRateLimitFilter filter = new AuthRateLimitFilter(1, 60, clock, new ObjectMapper());
+        FilterChain chain = mock(FilterChain.class);
+
+        for (int i = 0; i < 10_050; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/refresh/");
+            req.setRemoteAddr("198.51.100." + (i % 250) + ":" + i);
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertThat(res.getStatus()).isEqualTo(200);
+        }
+
+        assertThat(filter.getTrackedKeyCount()).isLessThanOrEqualTo(10_000);
+
+        MockHttpServletRequest secondRefreshSameIp = new MockHttpServletRequest("POST", "/api/auth/refresh");
+        secondRefreshSameIp.setRemoteAddr("198.51.100.49:10049");
+        MockHttpServletResponse throttled = new MockHttpServletResponse();
+        filter.doFilter(secondRefreshSameIp, throttled, chain);
+        assertThat(throttled.getStatus()).isEqualTo(429);
+    }
 }

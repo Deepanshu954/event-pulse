@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: EventPulse Ticket Booking API
-  version: 1.0.0
+  version: 1.2.1
   description: >-
     RESTful API for EventPulse Event Ticket Booking System built with Java 21,
     Spring Boot 3.5, Spring Security JWT, and PostgreSQL 16.
@@ -78,7 +78,7 @@ components:
         seatsAvailable: { type: integer, minimum: 1, maximum: 1000000 }
     UpdateEventRequest:
       type: object
-      required: [eventCode, name, venue, category, eventDateTime, ticketPrice, seatsAvailable]
+      required: [eventCode, name, venue, category, eventDateTime, ticketPrice]
       properties:
         eventCode: { type: string, minLength: 2, maxLength: 40 }
         name: { type: string, minLength: 2, maxLength: 180 }
@@ -87,7 +87,23 @@ components:
         category: { $ref: '#/components/schemas/EventCategory' }
         eventDateTime: { type: string, format: date-time }
         ticketPrice: { type: number, minimum: 0 }
-        seatsAvailable: { type: integer, minimum: 0, maximum: 1000000 }
+        seatsAvailable:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: Optional capacity override allowed only when 0 confirmed bookings exist. Omit for metadata edits and use /add-seats to increase inventory.
+    AdminEventSummaryResponse:
+      type: object
+      properties:
+        totalEvents: { type: integer, format: int64 }
+        totalAvailableSeats: { type: integer, format: int64 }
+        soldOutEvents: { type: integer, format: int64 }
+    BookingSummaryResponse:
+      type: object
+      properties:
+        confirmedOrders: { type: integer, format: int64 }
+        activeTicketsHeld: { type: integer, format: int64 }
+        totalConfirmedSpend: { type: number }
     AddSeatsRequest:
       type: object
       required: [seats]
@@ -172,11 +188,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '403': { description: Blocked by Origin/Referer/Sec-Fetch-Site validation }
   /api/auth/logout:
     post:
       summary: Revoke refresh token and clear cookie
       responses:
         '204': { description: Logged out }
+        '403': { description: Blocked by Origin/Referer/Sec-Fetch-Site validation }
   /api/auth/me:
     get:
       summary: Get current authenticated user profile
@@ -318,6 +336,11 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, maxLength: 128 }
+          description: Optional client-generated key guaranteeing safe retry without duplicate bookings
       requestBody:
         required: true
         content:
@@ -329,6 +352,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BookingResponse' }
+        '200':
+          description: Idempotent replay of existing booking (includes X-Idempotency-Replayed header)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingResponse' }
+        '409': { description: Insufficient seats, started event, or mismatched Idempotency-Key payload }
   /api/admin/events:
     get:
       summary: List all events for administration (including optional past events)
@@ -339,12 +368,36 @@ paths:
           schema: { type: boolean, default: true }
       responses:
         '200': { description: Paginated events for admin }
+  /api/admin/events/summary:
+    get:
+      summary: Retrieve server-wide admin event inventory metrics across all pages
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: includePast
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Aggregate admin inventory totals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminEventSummaryResponse' }
   /api/bookings/me:
     get:
       summary: List logged-in user bookings
       security: [{ bearerAuth: [] }]
       responses:
         '200': { description: Paginated bookings for current user }
+  /api/bookings/me/summary:
+    get:
+      summary: Retrieve server-wide confirmed booking totals for the logged-in user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Aggregate confirmed order totals across all pages
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingSummaryResponse' }
   /api/bookings/{id}/cancel:
     post:
       summary: Cancel a booking owned by the logged-in user before event start

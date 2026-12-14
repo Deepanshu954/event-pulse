@@ -56,13 +56,36 @@ jobs:
         working-directory: ./frontend
         run: npm run lint
 
-      - name: Run Vitest unit & MSW integration suite
+      - name: Run Vitest unit & MSW integration suite with coverage gates
         working-directory: ./frontend
         run: npm run test:coverage
 
       - name: Audit production dependencies
         working-directory: ./frontend
         run: npm audit --omit=dev --audit-level=high
+
+  security-and-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate OpenAPI YAML specification syntax
+        run: |
+          ruby -ryaml -e '
+            doc = YAML.safe_load(File.read("openapi.yaml"))
+            raise "Invalid OpenAPI" unless doc["openapi"]&.start_with?("3.") && doc.dig("paths", "/api/auth/login")
+            puts "OpenAPI valid - #{doc.dig("info", "title")}"
+          '
+
+      - name: Scan repository filesystem for vulnerabilities and secrets
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
 
   docker-build-verify:
     needs: [backend-verify, frontend-verify]
@@ -71,8 +94,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate Docker Compose configuration
-        run: docker compose config -q
+      - name: Validate dev and production Docker Compose configs
+        run: |
+          docker compose config -q
+          POSTGRES_PASSWORD=ci-prod-password-123 JWT_SECRET=K8mP2vR9xQ4zW7nB5cT1yH6jD3fG0sL9aE2uI5oP8wM4qN7rZ1xC6vB3nM9kL2jH CORS_ALLOWED_ORIGINS=https://eventpulse.example.com docker compose -f compose.yaml -f compose.prod.yaml config -q
 
       - name: Verify Docker Compose images build
         run: docker compose build

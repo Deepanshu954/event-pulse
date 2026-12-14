@@ -15,6 +15,8 @@ app:
     secure: false
   seed:
     enabled: false
+  scheduling:
+    enabled: false
 
 springdoc:
   swagger-ui:

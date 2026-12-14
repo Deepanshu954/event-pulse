@@ -65,5 +65,20 @@ class JwtServiceTest {
         assertThatThrownBy(() -> new JwtService(placeholder, 900, Clock.systemUTC(), prodEnv))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("placeholder");
+
+        String lowEntropyRepeated = "a".repeat(64);
+        assertThatThrownBy(() -> new JwtService(lowEntropyRepeated, 900, Clock.systemUTC(), prodEnv))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("insufficient entropy");
+
+        String lowEntropyCycle = "01234567".repeat(8);
+        assertThatThrownBy(() -> new JwtService(lowEntropyCycle, 900, Clock.systemUTC(), prodEnv))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("insufficient entropy");
+
+        String strongProdSecret = "K8mP2vR9xQ4zW7nB5cT1yH6jD3fG0sL9aE2uI5oP8wM4qN7rZ1xC6vB3nM9kL2jH";
+        JwtService prodService = new JwtService(strongProdSecret, 900, Clock.systemUTC(), prodEnv);
+        assertThat(prodService.generateAccessToken(UUID.randomUUID(), "alice@eventpulse.dev", "Alice", Role.USER))
+                .isNotBlank();
     }
 }

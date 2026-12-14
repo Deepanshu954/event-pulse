@@ -6,10 +6,14 @@ import com.eventpulse.modules.auth.repository.UserRepository;
 import com.eventpulse.modules.booking.domain.BookingStatus;
 import com.eventpulse.modules.booking.dto.BookTicketsRequest;
 import com.eventpulse.modules.booking.repository.BookingRepository;
+import com.eventpulse.modules.booking.service.BookingResult;
 import com.eventpulse.modules.booking.service.BookingService;
 import com.eventpulse.modules.event.domain.Event;
 import com.eventpulse.modules.event.domain.EventCategory;
+import com.eventpulse.modules.event.dto.AddSeatsRequest;
+import com.eventpulse.modules.event.dto.UpdateEventRequest;
 import com.eventpulse.modules.event.repository.EventRepository;
+import com.eventpulse.modules.event.service.EventService;
 import com.eventpulse.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +53,9 @@ class EventBookingConcurrencyIT {
 
     @Autowired
     private BookingRepository bookingRepository;
+
+    @Autowired
+    private EventService eventService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -176,5 +183,218 @@ class EventBookingConcurrencyIT {
         assertThat(reloadedEvent.getSeatsAvailable()).isEqualTo(10);
         assertThat(bookingRepository.findById(booking.id()).orElseThrow().getStatus())
                 .isEqualTo(BookingStatus.CANCELLED);
+    }
+
+    @Test
+    void deduplicatesConcurrentRetriesSharingIdempotencyKey() throws InterruptedException {
+        User user = userRepository.save(new User(
+                "Retry User",
+                "idem-" + UUID.randomUUID() + "@eventpulse.dev",
+                passwordEncoder.encode("Pass1234!"),
+                Role.USER
+        ));
+        Event event = eventRepository.save(new Event(
+                "EVT-IDEM-" + UUID.randomUUID().toString().substring(0, 6),
+                "Idempotent Live Show",
+                "Retry storm test",
+                "Club Hall",
+                EventCategory.CONCERT,
+                OffsetDateTime.now(ZoneOffset.UTC).plusDays(8),
+                new BigDecimal("60.00"),
+                10,
+                null
+        ));
+
+        int threadCount = 10;
+        String idempotencyKey = "checkout-" + UUID.randomUUID();
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch ready = new CountDownLatch(threadCount);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threadCount);
+
+        List<BookingResult> results = Collections.synchronizedList(new ArrayList<>());
+        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+
+        for (int i = 0; i < threadCount; i++) {
+            executor.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    results.add(bookingService.bookTicketsIdempotent(
+                            event.getId(), user.getId(), new BookTicketsRequest(2), idempotencyKey
+                    ));
+                } catch (Throwable t) {
+                    errors.add(t);
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+        start.countDown();
+        assertThat(done.await(15, TimeUnit.SECONDS)).isTrue();
+        executor.shutdownNow();
+
+        assertThat(errors).isEmpty();
+        assertThat(results).hasSize(threadCount);
+        long distinctBookingIds = results.stream().map(r -> r.booking().id()).distinct().count();
+        assertThat(distinctBookingIds).isEqualTo(1L);
+        assertThat(results.stream().filter(r -> !r.replayed()).count()).isEqualTo(1L);
+        assertThat(results.stream().filter(BookingResult::replayed).count()).isEqualTo(threadCount - 1);
+
+        Event reloaded = eventRepository.findById(event.getId()).orElseThrow();
+        assertThat(reloaded.getSeatsAvailable()).isEqualTo(8);
+        assertThat(reloaded.getTotalSeats()).isEqualTo(10);
+    }
+
+    @Test
+    void preservesInventoryIntegrityAcrossConcurrentAddSeatsMetadataEditsAndCancellation() throws InterruptedException {
+        User user = userRepository.save(new User(
+                "Edit Flow User",
+                "edit-flow-" + UUID.randomUUID() + "@eventpulse.dev",
+                passwordEncoder.encode("Pass1234!"),
+                Role.USER
+        ));
+        OffsetDateTime eventDate = OffsetDateTime.now(ZoneOffset.UTC).plusDays(9);
+        Event event = eventRepository.save(new Event(
+                "EVT-FLOW-" + UUID.randomUUID().toString().substring(0, 6),
+                "Edited Concert",
+                "Before edit",
+                "Main Hall",
+                EventCategory.CONCERT,
+                eventDate,
+                new BigDecimal("80.00"),
+                10,
+                null
+        ));
+
+        var booking = bookingService.bookTickets(event.getId(), user.getId(), new BookTicketsRequest(3));
+        assertThat(booking.bookingReference()).matches("BK-\\d{4}-[A-Z0-9]{4,}-[A-Z2-9]{5}");
+
+        // Overwriting seatsAvailable via updateEvent must fail while 3 tickets remain active
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> eventService.updateEvent(
+                event.getId(),
+                new UpdateEventRequest(
+                        event.getEventCode(), "Edited Concert", "Updated", "New Hall",
+                        EventCategory.CONCERT, eventDate.plusDays(1), new BigDecimal("90.00"), 10
+                )
+        )).isInstanceOf(com.eventpulse.common.exception.BusinessConflictException.class);
+
+        // Metadata-only update preserves exact remaining seats (7) and total capacity (10)
+        var afterEdit = eventService.updateEvent(
+                event.getId(),
+                new UpdateEventRequest(
+                        event.getEventCode(), "Edited Concert V2", "Updated desc", "Grand Hall",
+                        EventCategory.CONCERT, eventDate.plusDays(1), new BigDecimal("90.00"), null
+                )
+        );
+        assertThat(afterEdit.seatsAvailable()).isEqualTo(7);
+        assertThat(afterEdit.totalSeats()).isEqualTo(10);
+
+        // Concurrent addSeats (+2 each x 4) and single bookings (1 each x 4) keep exact conservation
+        int ops = 8;
+        ExecutorService executor = Executors.newFixedThreadPool(ops);
+        CountDownLatch ready = new CountDownLatch(ops);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(ops);
+        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+
+        for (int i = 0; i < 4; i++) {
+            executor.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    eventService.addSeats(event.getId(), new AddSeatsRequest(2));
+                } catch (Throwable t) {
+                    errors.add(t);
+                } finally {
+                    done.countDown();
+                }
+            });
+            executor.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    bookingService.bookTickets(event.getId(), user.getId(), new BookTicketsRequest(1));
+                } catch (Throwable t) {
+                    errors.add(t);
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+        start.countDown();
+        assertThat(done.await(15, TimeUnit.SECONDS)).isTrue();
+        executor.shutdownNow();
+        assertThat(errors).isEmpty();
+
+        // After +8 added seats and 4 new tickets booked (+initial 3 = 7 total confirmed):
+        // totalSeats = 18, seatsAvailable = 11
+        Event midCheck = eventRepository.findById(event.getId()).orElseThrow();
+        assertThat(midCheck.getTotalSeats()).isEqualTo(18);
+        assertThat(midCheck.getSeatsAvailable()).isEqualTo(11);
+
+        // Cancelling initial 3-ticket booking returns seats cleanly (11 + 3 = 14 <= 18)
+        bookingService.cancelBooking(booking.id(), user.getId());
+        Event finalCheck = eventRepository.findById(event.getId()).orElseThrow();
+        assertThat(finalCheck.getTotalSeats()).isEqualTo(18);
+        assertThat(finalCheck.getSeatsAvailable()).isEqualTo(14);
+    }
+
+    @Test
+    void generatesDistinctSequenceBackedReferencesUnderHighConcurrency() throws InterruptedException {
+        User user = userRepository.save(new User(
+                "Scale Buyer",
+                "scale-" + UUID.randomUUID() + "@eventpulse.dev",
+                passwordEncoder.encode("Pass1234!"),
+                Role.USER
+        ));
+        Event event = eventRepository.save(new Event(
+                "EVT-UNIQ-" + UUID.randomUUID().toString().substring(0, 6),
+                "High Throughput Festival",
+                "25 concurrent bookings",
+                "Arena",
+                EventCategory.FESTIVAL,
+                OffsetDateTime.now(ZoneOffset.UTC).plusDays(14),
+                new BigDecimal("120.00"),
+                25,
+                null
+        ));
+
+        int threads = 25;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        List<String> references = Collections.synchronizedList(new ArrayList<>());
+        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+
+        for (int i = 0; i < threads; i++) {
+            executor.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    var booking = bookingService.bookTickets(event.getId(), user.getId(), new BookTicketsRequest(1));
+                    references.add(booking.bookingReference());
+                } catch (Throwable t) {
+                    errors.add(t);
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+        start.countDown();
+        assertThat(done.await(20, TimeUnit.SECONDS)).isTrue();
+        executor.shutdownNow();
+
+        assertThat(errors).isEmpty();
+        assertThat(references).hasSize(25);
+        assertThat(references.stream().distinct().count()).isEqualTo(25L);
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getSeatsAvailable()).isZero();
     }
 }

@@ -31,7 +31,10 @@ class FlywaySchemaMigrationIT {
                 String.class
         );
 
-        assertThat(tables).contains("users", "refresh_tokens", "events", "bookings");
+        assertThat(tables).contains("users", "refresh_tokens", "events", "bookings", "booking_idempotency_keys");
+
+        Long nextSeq = jdbcTemplate.queryForObject("SELECT nextval('booking_reference_seq')", Long.class);
+        assertThat(nextSeq).isNotNull().isGreaterThanOrEqualTo(1000L);
     }
 
     @Test

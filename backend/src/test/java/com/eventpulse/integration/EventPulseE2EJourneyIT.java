@@ -12,6 +12,7 @@ import com.eventpulse.modules.event.domain.EventCategory;
 import com.eventpulse.modules.event.dto.AddSeatsRequest;
 import com.eventpulse.modules.event.dto.CreateEventRequest;
 import com.eventpulse.modules.event.dto.EventResponse;
+import com.eventpulse.modules.event.dto.UpdateEventRequest;
 import com.eventpulse.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -124,17 +125,43 @@ class EventPulseE2EJourneyIT {
         assertThat(searchResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat((Integer) searchResponse.getBody().get("totalElements")).isGreaterThanOrEqualTo(1);
 
-        // Attendee books 3 tickets -> seats drop from 10 to 7
+        // Attendee books 3 tickets with Idempotency-Key -> seats drop from 10 to 7
+        String idempotencyKey = "e2e-book-" + eventId;
+        HttpHeaders idempotentHeaders = bearerHeaders(userToken);
+        idempotentHeaders.set("Idempotency-Key", idempotencyKey);
+
         ResponseEntity<BookingResponse> bookRes = restTemplate.exchange(
                 "/api/events/{id}/book",
                 HttpMethod.POST,
-                new HttpEntity<>(new BookTicketsRequest(3), bearerHeaders(userToken)),
+                new HttpEntity<>(new BookTicketsRequest(3), idempotentHeaders),
                 BookingResponse.class,
                 eventId
         );
         assertThat(bookRes.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(bookRes.getBody().totalPrice()).isEqualByComparingTo("240.00");
         UUID bookingId = bookRes.getBody().id();
+
+        // Retrying with the exact same Idempotency-Key replays the original booking without extra seat deduction
+        ResponseEntity<BookingResponse> replayRes = restTemplate.exchange(
+                "/api/events/{id}/book",
+                HttpMethod.POST,
+                new HttpEntity<>(new BookTicketsRequest(3), idempotentHeaders),
+                BookingResponse.class,
+                eventId
+        );
+        assertThat(replayRes.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replayRes.getHeaders().getFirst("X-Idempotency-Replayed")).isEqualTo("true");
+        assertThat(replayRes.getBody().id()).isEqualTo(bookingId);
+
+        // Reusing Idempotency-Key with a different payload returns 409 Conflict
+        ResponseEntity<String> mismatchReplay = restTemplate.exchange(
+                "/api/events/{id}/book",
+                HttpMethod.POST,
+                new HttpEntity<>(new BookTicketsRequest(1), idempotentHeaders),
+                String.class,
+                eventId
+        );
+        assertThat(mismatchReplay.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
         ResponseEntity<EventResponse> afterBook = restTemplate.exchange(
                 "/api/events/{id}",
@@ -144,6 +171,72 @@ class EventPulseE2EJourneyIT {
                 eventId
         );
         assertThat(afterBook.getBody().seatsAvailable()).isEqualTo(7);
+
+        // Verify server-wide admin & attendee summary endpoints on live PostgreSQL
+        ResponseEntity<Map> adminSummary = restTemplate.exchange(
+                "/api/admin/events/summary?includePast=true",
+                HttpMethod.GET,
+                new HttpEntity<>(bearerHeaders(adminToken)),
+                Map.class
+        );
+        assertThat(adminSummary.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(((Number) adminSummary.getBody().get("totalEvents")).longValue()).isGreaterThanOrEqualTo(1L);
+
+        ResponseEntity<Map> userSummary = restTemplate.exchange(
+                "/api/bookings/me/summary",
+                HttpMethod.GET,
+                new HttpEntity<>(bearerHeaders(userToken)),
+                Map.class
+        );
+        assertThat(userSummary.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(((Number) userSummary.getBody().get("confirmedOrders")).longValue()).isEqualTo(1L);
+        assertThat(((Number) userSummary.getBody().get("activeTicketsHeld")).longValue()).isEqualTo(3L);
+
+        // Admin edits metadata while bookings exist -> preserves 7/10 seats; overwriting seats returns 409
+        EventResponse current = afterBook.getBody();
+        ResponseEntity<EventResponse> metadataEditRes = restTemplate.exchange(
+                "/api/events/{id}",
+                HttpMethod.PUT,
+                new HttpEntity<>(
+                        new UpdateEventRequest(
+                                current.eventCode(),
+                                current.name() + " (Updated)",
+                                current.description(),
+                                current.venue(),
+                                current.category(),
+                                current.eventDateTime(),
+                                current.ticketPrice(),
+                                null
+                        ),
+                        bearerHeaders(adminToken)
+                ),
+                EventResponse.class,
+                eventId
+        );
+        assertThat(metadataEditRes.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(metadataEditRes.getBody().seatsAvailable()).isEqualTo(7);
+        assertThat(metadataEditRes.getBody().totalSeats()).isEqualTo(10);
+
+        ResponseEntity<String> overwriteSeatsRes = restTemplate.exchange(
+                "/api/events/{id}",
+                HttpMethod.PUT,
+                new HttpEntity<>(
+                        new UpdateEventRequest(
+                                current.eventCode(),
+                                current.name(),
+                                current.description(),
+                                current.venue(),
+                                current.category(),
+                                current.eventDateTime(),
+                                current.ticketPrice(),
+                                10
+                        ),
+                        bearerHeaders(adminToken)
+                ),
+                String.class,
+                eventId
+        );
+        assertThat(overwriteSeatsRes.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
         // Admin adds 25 seats -> 32 available
         ResponseEntity<EventResponse> afterAddSeats = restTemplate.exchange(

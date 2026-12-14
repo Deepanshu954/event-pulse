@@ -15,6 +15,8 @@ import com.eventpulse.modules.auth.security.RestAuthenticationEntryPoint;
 import com.eventpulse.modules.auth.security.SecurityConfig;
 import com.eventpulse.modules.booking.domain.BookingStatus;
 import com.eventpulse.modules.booking.dto.BookingResponse;
+import com.eventpulse.modules.booking.dto.BookingSummaryResponse;
+import com.eventpulse.modules.booking.service.BookingResult;
 import com.eventpulse.modules.booking.service.BookingService;
 import com.eventpulse.modules.event.domain.EventCategory;
 import org.junit.jupiter.api.Test;
@@ -79,7 +81,10 @@ class BookingControllerTest {
                 2, new BigDecimal("75.00"), new BigDecimal("150.00"),
                 BookingStatus.CONFIRMED, now, null, true
         );
-        when(bookingService.bookTickets(eq(eventId), any(), any())).thenReturn(response);
+        when(bookingService.bookTicketsIdempotent(eq(eventId), any(), any(), eq(null)))
+                .thenReturn(new BookingResult(response, false));
+        when(bookingService.bookTicketsIdempotent(eq(eventId), any(), any(), eq("retry-key-1")))
+                .thenReturn(new BookingResult(response, true));
 
         mockMvc.perform(post("/api/events/{id}/book", eventId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -94,6 +99,15 @@ class BookingControllerTest {
                 .andExpect(jsonPath("$.bookingReference").value("BK-2026-0001"))
                 .andExpect(jsonPath("$.totalPrice").value(150.00))
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
+
+        mockMvc.perform(post("/api/events/{id}/book", eventId)
+                        .with(authentication(authAs(Role.USER)))
+                        .header("Idempotency-Key", "retry-key-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tickets\": 2}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Idempotency-Replayed", "true"))
+                .andExpect(jsonPath("$.bookingReference").value("BK-2026-0001"));
     }
 
     @Test
@@ -134,6 +148,8 @@ class BookingControllerTest {
 
         when(bookingService.getMyBookings(any(), any()))
                 .thenReturn(new PageResponse<>(List.of(active), 0, 20, 1, 1, true, true));
+        when(bookingService.getMyBookingsSummary(any()))
+                .thenReturn(new BookingSummaryResponse(3L, 7L, new BigDecimal("420.00")));
         when(bookingService.cancelBooking(eq(bookingId), any()))
                 .thenReturn(cancelled)
                 .thenThrow(new ForbiddenOperationException("Only the user who made a booking can cancel it."))
@@ -145,6 +161,12 @@ class BookingControllerTest {
         mockMvc.perform(get("/api/bookings/me").with(authentication(authAs(Role.USER))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].bookingReference").value("BK-2026-ME1"));
+
+        mockMvc.perform(get("/api/bookings/me/summary").with(authentication(authAs(Role.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.confirmedOrders").value(3))
+                .andExpect(jsonPath("$.activeTicketsHeld").value(7))
+                .andExpect(jsonPath("$.totalConfirmedSpend").value(420.00));
 
         mockMvc.perform(post("/api/bookings/{id}/cancel", bookingId).with(authentication(authAs(Role.USER))))
                 .andExpect(status().isOk())

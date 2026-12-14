@@ -4,12 +4,14 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-event_pulse}
       POSTGRES_USER: ${POSTGRES_USER:-eventpulse}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eventpulse_dev_pass}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - eventpulse_pgdata:/var/lib/postgresql/data
     logging:
@@ -35,6 +37,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 768m
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,8 +53,14 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:5173}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@eventpulse.dev}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-AdminPass123!}
+      SEED_USER_EMAIL: ${SEED_USER_EMAIL:-attendee@eventpulse.dev}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-AttendeePass123!}
+      SWAGGER_UI_ENABLED: ${SWAGGER_UI_ENABLED:-true}
+      APP_CLEANUP_INTERVAL_MS: ${APP_CLEANUP_INTERVAL_MS:-3600000}
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     logging:
       driver: json-file
       options:
@@ -60,6 +70,7 @@ services:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
       interval: 10s
       timeout: 5s
+      start_period: 30s
       retries: 10
 
   frontend:
@@ -67,10 +78,16 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,uid=101,gid=101
+      - /var/cache/nginx:size=32m,uid=101,gid=101
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
     depends_on:
       backend:
         condition: service_healthy

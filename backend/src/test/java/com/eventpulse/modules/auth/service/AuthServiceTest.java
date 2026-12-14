@@ -168,4 +168,15 @@ class AuthServiceTest {
         verify(refreshTokenRepository).revokeAllActiveByUserId(userId, now);
         assertThat(meterRegistry.counter("eventpulse.auth.token_reuse").count()).isEqualTo(1.0);
     }
+
+    @Test
+    void logoutRevokesTokenDirectlyAndSkipsBlankTokens() {
+        authService.logout(null);
+        authService.logout("   ");
+        verify(refreshTokenRepository, org.mockito.Mockito.never()).revokeByTokenHash(any(), any());
+
+        String rawToken = "logout-refresh-token";
+        authService.logout(rawToken);
+        verify(refreshTokenRepository).revokeByTokenHash(TokenHashUtil.sha256Hex(rawToken), OffsetDateTime.now(fixedClock));
+    }
 }

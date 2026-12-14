@@ -11,6 +11,6 @@
 3. **Commit Format**: Use Conventional Commits and append the AI co-author trailer when AI tools assisted.
 4. **Pre-PR Verification**:
    ```bash
-   cd backend && ./mvnw verify
-   cd ../frontend && npm run build && npm run lint && npm test
+   cd backend && ./mvnw clean verify -B
+   cd ../frontend && npm ci && npm run build && npm run lint && npm run test:coverage && npm audit --omit=dev
    ```

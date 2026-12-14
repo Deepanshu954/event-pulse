@@ -74,4 +74,35 @@ class EventTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("maximum");
     }
+
+    @Test
+    void preventsReplacingInventoryWithActiveBookingsAndPreventsReleasingPastCapacity() {
+        OffsetDateTime eventDate = OffsetDateTime.of(2027, 1, 15, 19, 0, 0, 0, ZoneOffset.UTC);
+        Event event = new Event(
+                "EVT-INV-1",
+                "Inventory Guarded",
+                null,
+                "Main Hall",
+                EventCategory.THEATRE,
+                eventDate,
+                new BigDecimal("35.00"),
+                10,
+                UUID.randomUUID()
+        );
+
+        event.reserveSeats(4);
+        assertThat(event.getBookedSeatsCount()).isEqualTo(4);
+
+        event.updateMetadata("EVT-INV-1", "Renamed Title", "Notes", "Side Hall", EventCategory.THEATRE, eventDate.plusDays(1), new BigDecimal("40.00"));
+        assertThat(event.getSeatsAvailable()).isEqualTo(6);
+        assertThat(event.getTotalSeats()).isEqualTo(10);
+
+        assertThatThrownBy(() -> event.resetUnbookedCapacity(10))
+                .isInstanceOf(BusinessConflictException.class)
+                .hasMessageContaining("4 booked seat(s) exist");
+
+        assertThatThrownBy(() -> event.releaseSeats(5))
+                .isInstanceOf(BusinessConflictException.class)
+                .hasMessageContaining("beyond total event capacity");
+    }
 }

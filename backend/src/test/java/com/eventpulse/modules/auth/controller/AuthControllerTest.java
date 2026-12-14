@@ -160,5 +160,16 @@ class AuthControllerTest {
         mockMvc.perform(post("/api/auth/logout").cookie(new Cookie("ep_refresh", "new-refresh")))
                 .andExpect(status().isNoContent())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .header(HttpHeaders.ORIGIN, "https://attacker.example")
+                        .cookie(new Cookie("ep_refresh", "new-refresh")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Sec-Fetch-Site", "cross-site")
+                        .cookie(new Cookie("ep_refresh", "new-refresh")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.title").value("Cross-Origin Request Blocked"));
     }
 }

@@ -15,6 +15,7 @@ import com.eventpulse.modules.event.repository.EventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -173,7 +174,7 @@ class EventServiceTest {
         assertThat(eventService.listEventsForAdmin(true, pageable).content()).hasSize(1);
         assertThat(eventService.listEventsForAdmin(false, pageable).content()).hasSize(1);
 
-        when(eventRepository.findAll(any(Specification.class), eq(pageable)))
+        when(eventRepository.findAll(ArgumentMatchers.<Specification<Event>>any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(existing)));
         PageResponse<EventResponse> searched = eventService.searchUpcomingEvents(
                 new EventSearchCriteria("New", null, EventCategory.FESTIVAL, null, null, null, null), pageable
@@ -187,5 +188,46 @@ class EventServiceTest {
         assertThatThrownBy(() -> eventService.searchUpcomingEvents(
                 new EventSearchCriteria(null, null, null, null, null, BigDecimal.valueOf(200), BigDecimal.valueOf(50)), pageable
         )).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void protectsBookedInventoryAndFutureScheduleDuringEventUpdate() {
+        UUID id = UUID.randomUUID();
+        OffsetDateTime futureDate = OffsetDateTime.now(fixedClock).plusDays(7);
+        Event bookedEvent = new Event(
+                "EVT-BKD-1", "Booked Show", null, "Hall", EventCategory.CONCERT,
+                futureDate, BigDecimal.valueOf(50), 20, UUID.randomUUID()
+        );
+        ReflectionTestUtils.setField(bookedEvent, "id", id);
+        bookedEvent.reserveSeats(5); // seatsAvailable=15, totalSeats=20
+
+        when(eventRepository.findActiveByIdForUpdate(id)).thenReturn(Optional.of(bookedEvent));
+        when(eventRepository.existsActiveByEventCodeAndIdNot("EVT-BKD-1", id)).thenReturn(false);
+
+        // Metadata-only edit (seatsAvailable=null) succeeds cleanly without corrupting seats
+        EventResponse updated = eventService.updateEvent(id, new UpdateEventRequest(
+                "EVT-BKD-1", "Booked Show Renamed", null, "Hall B", EventCategory.CONCERT,
+                futureDate.plusDays(2), BigDecimal.valueOf(55), null
+        ));
+        assertThat(updated.seatsAvailable()).isEqualTo(15);
+        assertThat(updated.totalSeats()).isEqualTo(20);
+
+        // Attempting to overwrite seats directly while active bookings exist is rejected
+        UpdateEventRequest overwriteSeatsReq = new UpdateEventRequest(
+                "EVT-BKD-1", "Booked Show Renamed", null, "Hall B", EventCategory.CONCERT,
+                futureDate.plusDays(2), BigDecimal.valueOf(55), 25
+        );
+        assertThatThrownBy(() -> eventService.updateEvent(id, overwriteSeatsReq))
+                .isInstanceOf(BusinessConflictException.class)
+                .hasMessageContaining("booked seat(s)");
+
+        // Moving an upcoming event into the past is rejected
+        UpdateEventRequest pastReq = new UpdateEventRequest(
+                "EVT-BKD-1", "Booked Show Renamed", null, "Hall B", EventCategory.CONCERT,
+                OffsetDateTime.now(fixedClock).minusMinutes(5), BigDecimal.valueOf(55), null
+        );
+        assertThatThrownBy(() -> eventService.updateEvent(id, pastReq))
+                .isInstanceOf(BusinessConflictException.class)
+                .hasMessageContaining("future");
     }
 }
