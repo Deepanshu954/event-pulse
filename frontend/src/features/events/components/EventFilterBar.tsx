@@ -2,6 +2,8 @@ import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { getSearchFilterValidationError } from '@/features/events/hooks/useEventsQuery';
+import { formatCategoryLabel } from '@/lib/formatters';
 import { EVENT_CATEGORIES, type EventCategory, type EventSearchFilters } from '@/features/events/types/event';
 
 interface EventFilterBarProps {
@@ -20,6 +22,7 @@ export function EventFilterBar({ filters, onChange, onReset }: EventFilterBarPro
       filters.minPrice ||
       filters.maxPrice,
   );
+  const validationError = getSearchFilterValidationError(filters);
 
   return (
     <section
@@ -71,7 +74,7 @@ export function EventFilterBar({ filters, onChange, onReset }: EventFilterBarPro
           <option value="">All Categories</option>
           {EVENT_CATEGORIES.map((category) => (
             <option key={category} value={category}>
-              {category.charAt(0) + category.slice(1).toLowerCase()}
+              {formatCategoryLabel(category)}
             </option>
           ))}
         </Select>
@@ -111,6 +114,12 @@ export function EventFilterBar({ filters, onChange, onReset }: EventFilterBarPro
           onChange={(e) => onChange({ ...filters, dateTo: e.target.value })}
         />
       </div>
+
+      {validationError && (
+        <p role="alert" className="mt-3 text-xs font-medium text-red-600">
+          {validationError}
+        </p>
+      )}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { Button } from './Button';
 import { Modal } from './Modal';
 
@@ -40,5 +41,46 @@ describe('UI Primitives', () => {
 
     await user.click(screen.getByRole('button', { name: /close modal/i }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('traps keyboard Tab focus inside open modal and restores focus on close', async () => {
+    const user = userEvent.setup();
+
+    function ModalHarness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open Dialog
+          </button>
+          <Modal open={open} onClose={() => setOpen(false)} title="Trap Test">
+            <input aria-label="First field" />
+            <button type="button" onClick={() => setOpen(false)}>
+              Confirm Action
+            </button>
+          </Modal>
+        </div>
+      );
+    }
+
+    render(<ModalHarness />);
+    const trigger = screen.getByRole('button', { name: /open dialog/i });
+    await user.click(trigger);
+
+    const firstField = screen.getByLabelText('First field');
+    await waitFor(() => expect(firstField).toHaveFocus());
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: /confirm action/i })).toHaveFocus();
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: /close modal/i })).toHaveFocus();
+
+    await user.tab();
+    expect(firstField).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
   });
 });

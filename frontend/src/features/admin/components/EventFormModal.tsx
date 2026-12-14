@@ -13,8 +13,11 @@ import {
   useUpdateEventMutation,
 } from '@/features/admin/hooks/useAdminEvents';
 import { extractApiErrorMessage } from '@/lib/apiClient';
-import { toDatetimeLocalInput } from '@/lib/formatters';
+import { formatCategoryLabel, toDatetimeLocalInput } from '@/lib/formatters';
+import { validatePositiveWholeInteger } from '@/lib/validation';
 import { EVENT_CATEGORIES, type EventItem } from '@/features/events/types/event';
+
+const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
 
 const eventFormSchema = z.object({
   eventCode: z.string().trim().min(2, 'Event code is required').max(40),
@@ -22,9 +25,20 @@ const eventFormSchema = z.object({
   description: z.string().max(2000).optional(),
   venue: z.string().trim().min(2, 'Venue is required').max(180),
   category: z.enum(EVENT_CATEGORIES),
-  eventDateTime: z.string().min(1, 'Date and time is required'),
-  ticketPrice: z.coerce.number().min(0, 'Ticket price cannot be negative'),
-  seatsAvailable: z.coerce.number().int('Must be a whole number').min(0, 'Seats cannot be negative'),
+  eventDateTime: z
+    .string()
+    .min(1, 'Date and time is required')
+    .refine((val) => !Number.isNaN(Date.parse(val)), 'Please enter a valid date and time'),
+  ticketPrice: z
+    .string()
+    .trim()
+    .min(1, 'Ticket price is required')
+    .refine(
+      (val) => PRICE_PATTERN.test(val) && Number(val) >= 0,
+      'Enter a non-negative price with up to 2 decimals',
+    )
+    .refine((val) => Number(val) <= 9_999_999_999.99, 'Ticket price exceeds maximum supported value'),
+  seatsAvailable: z.string().trim().optional(),
 });
 
 type EventFormValues = z.infer<typeof eventFormSchema>;
@@ -69,9 +83,10 @@ function EventFormDialog({
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<EventFormValues>({
-    resolver: zodResolver(eventFormSchema) as never,
+    resolver: zodResolver(eventFormSchema),
     defaultValues: editingEvent
       ? {
           eventCode: editingEvent.eventCode,
@@ -80,8 +95,8 @@ function EventFormDialog({
           venue: editingEvent.venue,
           category: editingEvent.category,
           eventDateTime: toDatetimeLocalInput(editingEvent.eventDateTime),
-          ticketPrice: editingEvent.ticketPrice,
-          seatsAvailable: editingEvent.seatsAvailable,
+          ticketPrice: editingEvent.ticketPrice.toFixed(2),
+          seatsAvailable: String(editingEvent.seatsAvailable),
         }
       : {
           eventCode: '',
@@ -90,19 +105,15 @@ function EventFormDialog({
           venue: '',
           category: 'CONCERT',
           eventDateTime: defaultFutureDate,
-          ticketPrice: 50,
-          seatsAvailable: 100,
+          ticketPrice: '50.00',
+          seatsAvailable: '100',
         },
   });
 
   const onSubmit = async (values: EventFormValues) => {
     setServerError(null);
-    if (!isEdit && values.seatsAvailable < 1) {
-      setServerError('Initial seats available must be at least 1.');
-      return;
-    }
 
-    const payload = {
+    const basePayload = {
       eventCode: values.eventCode.trim().toUpperCase(),
       name: values.name.trim(),
       description: values.description?.trim() || undefined,
@@ -110,16 +121,32 @@ function EventFormDialog({
       category: values.category,
       eventDateTime: new Date(values.eventDateTime).toISOString(),
       ticketPrice: Number(values.ticketPrice),
-      seatsAvailable: Number(values.seatsAvailable),
     };
 
     try {
       if (editingEvent) {
-        await updateMutation.mutateAsync({ id: editingEvent.id, payload });
-        toast.success(`Updated event ${payload.eventCode}`);
+        // Metadata edits omit seatsAvailable to avoid overwriting concurrent reservations.
+        await updateMutation.mutateAsync({ id: editingEvent.id, payload: basePayload });
+        toast.success(`Updated event ${basePayload.eventCode}`);
       } else {
-        await createMutation.mutateAsync(payload);
-        toast.success(`Created event ${payload.eventCode}`);
+        const { parsedValue: parsedSeats, validationError } = validatePositiveWholeInteger(
+          values.seatsAvailable ?? '',
+          {
+            emptyMessage: 'Initial seats available is required',
+            invalidMessage: 'Seats must be a whole positive integer',
+            minMessage: 'Initial seats must be a whole number between 1 and 1,000,000',
+            maxValue: 1_000_000,
+            maxMessage: 'Initial seats must be a whole number between 1 and 1,000,000',
+          },
+        );
+        if (parsedSeats === null || validationError) {
+          setError('seatsAvailable', {
+            message: validationError ?? 'Seats must be a whole positive integer',
+          });
+          return;
+        }
+        await createMutation.mutateAsync({ ...basePayload, seatsAvailable: parsedSeats });
+        toast.success(`Created event ${basePayload.eventCode}`);
       }
       onClose();
     } catch (error) {
@@ -149,7 +176,7 @@ function EventFormDialog({
           <Select label="Category" error={errors.category?.message} {...register('category')}>
             {EVENT_CATEGORIES.map((category) => (
               <option key={category} value={category}>
-                {category.charAt(0) + category.slice(1).toLowerCase()}
+                {formatCategoryLabel(category)}
               </option>
             ))}
           </Select>
@@ -194,21 +221,37 @@ function EventFormDialog({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="Ticket Price ($)"
-            type="number"
-            step="0.01"
-            min="0"
+            type="text"
+            inputMode="decimal"
+            placeholder="50.00"
             error={errors.ticketPrice?.message}
             {...register('ticketPrice')}
           />
 
-          <Input
-            label="Seats Available"
-            type="number"
-            step="1"
-            min={isEdit ? 0 : 1}
-            error={errors.seatsAvailable?.message}
-            {...register('seatsAvailable')}
-          />
+          {isEdit && editingEvent ? (
+            <div className="space-y-1.5">
+              <span className="block text-sm font-medium text-slate-700">
+                Current Seat Inventory
+              </span>
+              <div className="flex h-10 items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 font-mono text-sm font-semibold text-slate-700">
+                <span>
+                  {editingEvent.seatsAvailable} / {editingEvent.totalSeats} available
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Use the Add Seats action to expand capacity safely.
+              </p>
+            </div>
+          ) : (
+            <Input
+              label="Seats Available"
+              type="text"
+              inputMode="numeric"
+              placeholder="100"
+              error={errors.seatsAvailable?.message}
+              {...register('seatsAvailable')}
+            />
+          )}
         </div>
 
         <div className="flex justify-end gap-3 pt-2">

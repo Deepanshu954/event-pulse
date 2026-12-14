@@ -56,9 +56,15 @@ export interface UpdateEventPayload {
   category: EventCategory;
   eventDateTime: string;
   ticketPrice: number;
-  seatsAvailable: number;
+  seatsAvailable?: number;
 }
 
 export interface AddSeatsPayload {
   seats: number;
+}
+
+export interface AdminEventSummary {
+  totalEvents: number;
+  totalAvailableSeats: number;
+  soldOutEvents: number;
 }

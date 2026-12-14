@@ -7,7 +7,7 @@ import { PageSkeleton } from '@/components/feedback/FeedbackStates';
 import { AppShell } from '@/components/layout/AppShell';
 import { AdminRoute, GuestRoute, ProtectedRoute } from '@/features/auth/components/AuthRouteGuards';
 import { hydrateSessionOnBoot } from '@/lib/apiClient';
-import { useAuthStore } from '@/features/auth/store/useAuthStore';
+import { hasSessionHint, useAuthStore } from '@/features/auth/store/useAuthStore';
 
 const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/pages/RegisterPage'));
@@ -20,7 +20,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 15_000,
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
     },
   },
 });
@@ -29,6 +30,10 @@ function SessionBootstrapper({ children }: { children: ReactNode }) {
   const isHydrated = useAuthStore((state) => state.isHydrated);
 
   useEffect(() => {
+    if (hasSessionHint()) {
+      // Preload primary authenticated route bundle concurrently with token refresh.
+      void import('@/features/events/pages/EventsDashboardPage');
+    }
     void hydrateSessionOnBoot();
   }, []);
 

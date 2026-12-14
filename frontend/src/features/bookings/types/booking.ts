@@ -20,3 +20,9 @@ export interface BookingItem {
   cancelledAt: string | null;
   cancellable: boolean;
 }
+
+export interface BookingSummary {
+  confirmedOrders: number;
+  activeTicketsHeld: number;
+  totalConfirmedSpend: number;
+}

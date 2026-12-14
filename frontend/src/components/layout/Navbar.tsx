@@ -35,6 +35,12 @@ export function Navbar() {
         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
     }`;
 
+  const preloadRoute = (target: 'events' | 'bookings' | 'admin') => {
+    if (target === 'events') void import('@/features/events/pages/EventsDashboardPage');
+    else if (target === 'bookings') void import('@/features/bookings/pages/MyBookingsPage');
+    else void import('@/features/admin/pages/AdminDashboardPage');
+  };
+
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -47,16 +53,31 @@ export function Navbar() {
           </NavLink>
 
           <nav aria-label="Main navigation" className="hidden items-center gap-1 md:flex">
-            <NavLink to="/events" className={navLinkClass}>
+            <NavLink
+              to="/events"
+              className={navLinkClass}
+              onMouseEnter={() => preloadRoute('events')}
+              onFocus={() => preloadRoute('events')}
+            >
               <Calendar className="h-4 w-4" />
               Upcoming Events
             </NavLink>
-            <NavLink to="/bookings" className={navLinkClass}>
+            <NavLink
+              to="/bookings"
+              className={navLinkClass}
+              onMouseEnter={() => preloadRoute('bookings')}
+              onFocus={() => preloadRoute('bookings')}
+            >
               <TicketCheck className="h-4 w-4" />
               My Bookings
             </NavLink>
             {user?.role === 'ADMIN' && (
-              <NavLink to="/admin" className={navLinkClass}>
+              <NavLink
+                to="/admin"
+                className={navLinkClass}
+                onMouseEnter={() => preloadRoute('admin')}
+                onFocus={() => preloadRoute('admin')}
+              >
                 <Shield className="h-4 w-4" />
                 Admin Console
               </NavLink>

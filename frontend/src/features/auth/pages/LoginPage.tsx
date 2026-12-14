@@ -55,6 +55,12 @@ export default function LoginPage() {
     }
   };
 
+  const demoEnabled = import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
+  const demoAttendeeEmail = import.meta.env.VITE_DEMO_ATTENDEE_EMAIL ?? '';
+  const demoAttendeePassword = import.meta.env.VITE_DEMO_ATTENDEE_PASSWORD ?? '';
+  const demoAdminEmail = import.meta.env.VITE_DEMO_ADMIN_EMAIL ?? '';
+  const demoAdminPassword = import.meta.env.VITE_DEMO_ADMIN_PASSWORD ?? '';
+
   const fillDemoAccount = (email: string, password: string) => {
     setValue('email', email, { shouldValidate: true });
     setValue('password', password, { shouldValidate: true });
@@ -103,29 +109,35 @@ export default function LoginPage() {
           Sign In
         </Button>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Demo Quick Fill (Local Seeded Accounts)
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => fillDemoAccount('attendee@eventpulse.dev', 'AttendeePass123!')}
-            >
-              Attendee Demo
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => fillDemoAccount('admin@eventpulse.dev', 'AdminPass123!')}
-            >
-              Admin Demo
-            </Button>
+        {demoEnabled && ((demoAttendeeEmail && demoAttendeePassword) || (demoAdminEmail && demoAdminPassword)) && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Demo Quick Fill (Explicitly Enabled Sandbox)
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {demoAttendeeEmail && demoAttendeePassword && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fillDemoAccount(demoAttendeeEmail, demoAttendeePassword)}
+                >
+                  Attendee Demo
+                </Button>
+              )}
+              {demoAdminEmail && demoAdminPassword && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fillDemoAccount(demoAdminEmail, demoAdminPassword)}
+                >
+                  Admin Demo
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <p className="pt-2 text-center text-sm text-slate-600">
           New to EventPulse?{' '}

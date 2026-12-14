@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { ErrorBanner } from '@/components/feedback/FeedbackStates';
 import { useAddSeatsMutation } from '@/features/admin/hooks/useAdminEvents';
 import { extractApiErrorMessage } from '@/lib/apiClient';
+import { validatePositiveWholeInteger } from '@/lib/validation';
 import type { EventItem } from '@/features/events/types/event';
 
 interface AddSeatsModalProps {
@@ -22,23 +23,42 @@ export function AddSeatsModal({ event, onClose }: AddSeatsModalProps) {
   return <AddSeatsDialog key={event.id} event={event} onClose={onClose} />;
 }
 
+const MAX_SEATS_ADD = 1_000_000;
+
+function validateSeatsInput(rawValue: string) {
+  const { parsedValue, validationError } = validatePositiveWholeInteger(rawValue, {
+    emptyMessage: 'Please enter how many seats to add.',
+    invalidMessage: 'Seats to add must be a positive whole number.',
+    minMessage: 'Please enter at least 1 seat.',
+    maxValue: MAX_SEATS_ADD,
+    maxMessage: 'Seats to add cannot exceed 1,000,000.',
+  });
+  return { parsedSeats: parsedValue, validationError };
+}
+
 function AddSeatsDialog({ event, onClose }: { event: EventItem; onClose: () => void }) {
-  const [seats, setSeats] = useState(50);
+  const [seatsInput, setSeatsInput] = useState('50');
   const [serverError, setServerError] = useState<string | null>(null);
   const addSeatsMutation = useAddSeatsMutation();
 
-  const isValid = Number.isInteger(seats) && seats >= 1;
+  const { parsedSeats, validationError } = validateSeatsInput(seatsInput);
+  const isValid = parsedSeats !== null && validationError === null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isValid) {
-      setServerError('Please enter a whole number of at least 1 seat.');
+    if (parsedSeats === null || validationError) {
+      setServerError(validationError ?? 'Please enter a whole number of at least 1 seat.');
       return;
     }
     setServerError(null);
     try {
-      const updated = await addSeatsMutation.mutateAsync({ id: event.id, payload: { seats } });
-      toast.success(`Added ${seats} seats to ${updated.name}. Total available: ${updated.seatsAvailable}`);
+      const updated = await addSeatsMutation.mutateAsync({
+        id: event.id,
+        payload: { seats: parsedSeats },
+      });
+      toast.success(
+        `Added ${parsedSeats} seats to ${updated.name}. Total available: ${updated.seatsAvailable}`,
+      );
       onClose();
     } catch (error) {
       setServerError(extractApiErrorMessage(error, 'Unable to add seats.'));
@@ -60,9 +80,12 @@ function AddSeatsDialog({ event, onClose }: { event: EventItem; onClose: () => v
             <Button
               key={preset}
               type="button"
-              variant={seats === preset ? 'primary' : 'outline'}
+              variant={parsedSeats === preset ? 'primary' : 'outline'}
               size="sm"
-              onClick={() => setSeats(preset)}
+              onClick={() => {
+                setSeatsInput(String(preset));
+                setServerError(null);
+              }}
             >
               +{preset} seats
             </Button>
@@ -71,13 +94,13 @@ function AddSeatsDialog({ event, onClose }: { event: EventItem; onClose: () => v
 
         <Input
           label="Seats to add"
-          type="number"
-          min={1}
-          step={1}
-          value={seats}
+          type="text"
+          inputMode="numeric"
+          value={seatsInput}
+          error={validationError ?? undefined}
           onChange={(e) => {
-            const parsed = Number.parseInt(e.target.value, 10);
-            setSeats(Number.isNaN(parsed) ? 0 : parsed);
+            setSeatsInput(e.target.value);
+            setServerError(null);
           }}
         />
 
@@ -87,7 +110,7 @@ function AddSeatsDialog({ event, onClose }: { event: EventItem; onClose: () => v
           </Button>
           <Button type="submit" isLoading={addSeatsMutation.isPending} disabled={!isValid}>
             <PlusCircle className="h-4 w-4" />
-            Add {isValid ? seats : 0} Seats
+            Add {isValid ? parsedSeats : 0} Seats
           </Button>
         </div>
       </form>

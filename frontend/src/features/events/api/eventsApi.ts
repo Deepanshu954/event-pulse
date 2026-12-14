@@ -2,20 +2,53 @@ import { apiClient } from '@/lib/apiClient';
 import type { PageResponse } from '@/features/auth/types/auth';
 import type {
   AddSeatsPayload,
+  AdminEventSummary,
   CreateEventPayload,
   EventItem,
   EventSearchFilters,
   UpdateEventPayload,
 } from '@/features/events/types/event';
 
-function normalizeStartDateParam(dateStr?: string): string | undefined {
-  if (!dateStr) return undefined;
-  return dateStr.length === 10 ? `${dateStr}T00:00:00Z` : new Date(dateStr).toISOString();
+const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const PURE_DIGITS_PATTERN = /^\d+$/;
+
+function parseCalendarDate(
+  trimmed: string,
+  hours: number,
+  minutes: number,
+  seconds: number,
+  ms: number,
+): string | undefined {
+  const match = DATE_ONLY_PATTERN.exec(trimmed);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const candidate = new Date(year, month, day, hours, minutes, seconds, ms);
+    if (
+      candidate.getFullYear() !== year ||
+      candidate.getMonth() !== month ||
+      candidate.getDate() !== day
+    ) {
+      return undefined;
+    }
+    return candidate.toISOString();
+  }
+  if (!trimmed || PURE_DIGITS_PATTERN.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
 }
 
-function normalizeEndDateParam(dateStr?: string): string | undefined {
+export function normalizeStartDateParam(dateStr?: string): string | undefined {
   if (!dateStr) return undefined;
-  return dateStr.length === 10 ? `${dateStr}T23:59:59Z` : new Date(dateStr).toISOString();
+  return parseCalendarDate(dateStr.trim(), 0, 0, 0, 0);
+}
+
+export function normalizeEndDateParam(dateStr?: string): string | undefined {
+  if (!dateStr) return undefined;
+  return parseCalendarDate(dateStr.trim(), 23, 59, 59, 999);
 }
 
 export const eventsApi = {
@@ -54,9 +87,16 @@ export const eventsApi = {
     return data;
   },
 
-  async listAdminEvents(includePast = true, page = 0, size = 50): Promise<PageResponse<EventItem>> {
+  async listAdminEvents(includePast = true, page = 0, size = 20): Promise<PageResponse<EventItem>> {
     const { data } = await apiClient.get<PageResponse<EventItem>>('/api/admin/events', {
       params: { includePast, page, size, sort: 'eventDateTime,asc' },
+    });
+    return data;
+  },
+
+  async getAdminEventsSummary(includePast = true): Promise<AdminEventSummary> {
+    const { data } = await apiClient.get<AdminEventSummary>('/api/admin/events/summary', {
+      params: { includePast },
     });
     return data;
   },

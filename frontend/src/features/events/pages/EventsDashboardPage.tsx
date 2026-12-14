@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarX2, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { CalendarX2, Sparkles } from 'lucide-react';
 import { EventCard } from '@/features/events/components/EventCard';
 import { EventFilterBar } from '@/features/events/components/EventFilterBar';
 import { BookTicketsModal } from '@/features/events/components/BookTicketsModal';
-import { useEventsQuery } from '@/features/events/hooks/useEventsQuery';
+import {
+  getSearchFilterValidationError,
+  useEventsQuery,
+} from '@/features/events/hooks/useEventsQuery';
 import { EmptyState, ErrorBanner, PageSkeleton } from '@/components/feedback/FeedbackStates';
 import { Button } from '@/components/ui/Button';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 import { extractApiErrorMessage } from '@/lib/apiClient';
 import type { EventCategory, EventItem, EventSearchFilters } from '@/features/events/types/event';
 
@@ -14,7 +18,8 @@ export default function EventsDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
 
-  const page = Number.parseInt(searchParams.get('page') ?? '0', 10) || 0;
+  const rawPage = Number.parseInt(searchParams.get('page') ?? '0', 10);
+  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 0;
 
   const filters: EventSearchFilters = useMemo(
     () => ({
@@ -62,6 +67,7 @@ export default function EventsDashboardPage() {
     draftText && draftText.committedKey === committedKey
       ? { ...filters, ...draftText.values }
       : filters;
+  const filterValidationError = getSearchFilterValidationError(displayedFilters);
 
   const { data, isLoading, isError, error, refetch } = useEventsQuery(filters, page);
 
@@ -150,7 +156,14 @@ export default function EventsDashboardPage() {
 
       <EventFilterBar filters={displayedFilters} onChange={updateFilters} onReset={resetFilters} />
 
-      {isLoading ? (
+      {filterValidationError ? (
+        <EmptyState
+          icon={<CalendarX2 className="h-6 w-6" />}
+          title="Adjust your search filters"
+          description="Fix or reset the highlighted filter criteria above to resume searching upcoming events."
+          action={<Button onClick={resetFilters}>Reset All Filters</Button>}
+        />
+      ) : isLoading ? (
         <PageSkeleton />
       ) : isError ? (
         <ErrorBanner
@@ -172,33 +185,14 @@ export default function EventsDashboardPage() {
             ))}
           </div>
 
-          {data.totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-slate-200 pt-4">
-              <p className="text-sm text-slate-500">
-                Page {data.page + 1} of {data.totalPages}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={data.first}
-                  onClick={() => setPage(page - 1)}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={data.last}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Next
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
+          <PaginationControls
+            page={data.page}
+            totalPages={data.totalPages}
+            first={data.first}
+            last={data.last}
+            onPageChange={setPage}
+            ariaLabel="Upcoming events pagination"
+          />
         </>
       )}
 

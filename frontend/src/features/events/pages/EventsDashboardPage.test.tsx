@@ -263,4 +263,144 @@ describe('EventsDashboardPage', () => {
     await user.click(screen.getByRole('button', { name: /clear filters/i }));
     expect(await screen.findByText('Keynote In Progress')).toBeInTheDocument();
   });
+
+  it('validates invalid ticket quantities cleanly, preserves invalid input, and reuses Idempotency-Key on retry', async () => {
+    const user = userEvent.setup();
+    const seenKeys: string[] = [];
+    let attemptCount = 0;
+
+    server.use(
+      http.get('/api/events', () =>
+        HttpResponse.json({
+          content: [
+            {
+              id: 'e-1',
+              eventCode: 'EVT-CON-1',
+              name: 'Symphony Live',
+              description: null,
+              venue: 'Grand Hall',
+              category: 'CONCERT',
+              eventDateTime: '2027-03-01T19:00:00Z',
+              ticketPrice: 50,
+              seatsAvailable: 5,
+              totalSeats: 100,
+              soldOut: false,
+              started: false,
+              createdAt: '2026-12-12T10:00:00Z',
+              updatedAt: '2026-12-12T10:00:00Z',
+            },
+          ],
+          page: 0,
+          size: 12,
+          totalElements: 1,
+          totalPages: 1,
+          first: true,
+          last: true,
+        }),
+      ),
+      http.post('/api/events/e-1/book', async ({ request }) => {
+        const key = request.headers.get('idempotency-key') ?? '';
+        seenKeys.push(key);
+        attemptCount++;
+        if (attemptCount === 1) {
+          return HttpResponse.json({ detail: 'Temporary network error' }, { status: 503 });
+        }
+        return HttpResponse.json(
+          {
+            id: 'b-retry',
+            bookingReference: 'BK-2026-RETRY1',
+            eventId: 'e-1',
+            eventCode: 'EVT-CON-1',
+            eventName: 'Symphony Live',
+            venue: 'Grand Hall',
+            category: 'CONCERT',
+            eventDateTime: '2027-03-01T19:00:00Z',
+            eventDeleted: false,
+            tickets: 2,
+            unitPrice: 50,
+            totalPrice: 100,
+            status: 'CONFIRMED',
+            bookedAt: '2026-12-12T10:00:00Z',
+            cancelledAt: null,
+            cancellable: true,
+          },
+          { status: 201 },
+        );
+      }),
+    );
+
+    renderDashboard();
+    await user.click(await screen.findByRole('button', { name: /book tickets for symphony live/i }));
+
+    const qtyInput = screen.getByLabelText(/number of tickets/i);
+    const confirmBtn = screen.getByRole('button', { name: /confirm booking/i });
+
+    for (const invalidVal of ['0', '-1', '2.5', 'abc', '10']) {
+      await user.clear(qtyInput);
+      await user.type(qtyInput, invalidVal);
+      expect(qtyInput).toHaveValue(invalidVal);
+      expect(qtyInput).toHaveAttribute('aria-invalid', 'true');
+      expect(confirmBtn).toBeDisabled();
+    }
+
+    await user.clear(qtyInput);
+    expect(qtyInput).toHaveValue('');
+    expect(confirmBtn).toBeDisabled();
+
+    await user.type(qtyInput, '2');
+    expect(confirmBtn).toBeEnabled();
+
+    await user.click(confirmBtn);
+    expect(await screen.findByText(/temporary network error/i)).toBeInTheDocument();
+
+    // Retry sends identical Idempotency-Key
+    await user.click(confirmBtn);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(seenKeys).toHaveLength(2);
+    expect(seenKeys[0]).not.toBe('');
+    expect(seenKeys[0]).toBe(seenKeys[1]);
+  });
+
+  it('rejects inverted date range and inverted price filter client-side before querying API', async () => {
+    const user = userEvent.setup();
+    let searchCalls = 0;
+
+    server.use(
+      http.get('/api/events', () =>
+        HttpResponse.json({
+          content: [],
+          page: 0,
+          size: 12,
+          totalElements: 0,
+          totalPages: 0,
+          first: true,
+          last: true,
+        }),
+      ),
+      http.get('/api/events/search', () => {
+        searchCalls++;
+        return HttpResponse.json({
+          content: [],
+          page: 0,
+          size: 12,
+          totalElements: 0,
+          totalPages: 0,
+          first: true,
+          last: true,
+        });
+      }),
+    );
+
+    renderDashboard();
+    await screen.findByText(/no upcoming events match/i);
+
+    await user.type(screen.getByLabelText(/from date/i), '2026-12-25');
+    await waitFor(() => expect(searchCalls).toBe(1));
+
+    await user.type(screen.getByLabelText(/to date/i), '2026-12-20');
+
+    expect(await screen.findByText(/from date cannot be after to date/i)).toBeInTheDocument();
+    // Inverted date range must not fire a second search request
+    expect(searchCalls).toBe(1);
+  });
 });

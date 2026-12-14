@@ -3,8 +3,12 @@ import { Edit3, Plus, PlusCircle, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 import { EmptyState, ErrorBanner, PageSkeleton } from '@/components/feedback/FeedbackStates';
-import { useAdminEventsQuery } from '@/features/admin/hooks/useAdminEvents';
+import {
+  useAdminEventsQuery,
+  useAdminEventsSummaryQuery,
+} from '@/features/admin/hooks/useAdminEvents';
 import { EventFormModal } from '@/features/admin/components/EventFormModal';
 import { AddSeatsModal } from '@/features/admin/components/AddSeatsModal';
 import { DeleteEventModal } from '@/features/admin/components/DeleteEventModal';
@@ -14,12 +18,14 @@ import type { EventItem } from '@/features/events/types/event';
 
 export default function AdminDashboardPage() {
   const [includePast, setIncludePast] = useState(true);
+  const [page, setPage] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
   const [seatsTarget, setSeatsTarget] = useState<EventItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EventItem | null>(null);
 
-  const { data, isLoading, isError, error, refetch } = useAdminEventsQuery(includePast);
+  const { data, isLoading, isError, error, refetch } = useAdminEventsQuery(includePast, page);
+  const summaryQuery = useAdminEventsSummaryQuery(includePast);
   const events = data?.content ?? [];
 
   const openCreateModal = () => {
@@ -32,8 +38,9 @@ export default function AdminDashboardPage() {
     setFormOpen(true);
   };
 
-  const totalRemainingSeats = events.reduce((sum, e) => sum + e.seatsAvailable, 0);
-  const soldOutCount = events.filter((e) => e.soldOut).length;
+  const managedEventsTotal = summaryQuery.data?.totalEvents ?? data?.totalElements ?? events.length;
+  const totalRemainingSeats = summaryQuery.data?.totalAvailableSeats;
+  const soldOutCount = summaryQuery.data?.soldOutEvents;
 
   return (
     <div className="space-y-6">
@@ -52,7 +59,10 @@ export default function AdminDashboardPage() {
             <input
               type="checkbox"
               checked={includePast}
-              onChange={(e) => setIncludePast(e.target.checked)}
+              onChange={(e) => {
+                setIncludePast(e.target.checked);
+                setPage(0);
+              }}
               className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
             />
             Show Past Events
@@ -71,19 +81,23 @@ export default function AdminDashboardPage() {
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Managed Events
             </p>
-            <p className="mt-1 text-2xl font-extrabold text-slate-900">{events.length}</p>
+            <p className="mt-1 text-2xl font-extrabold text-slate-900">{managedEventsTotal}</p>
           </Card>
           <Card className="p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Total Available Seats
             </p>
-            <p className="mt-1 text-2xl font-extrabold text-indigo-600">{totalRemainingSeats}</p>
+            <p className="mt-1 text-2xl font-extrabold text-indigo-600">
+              {totalRemainingSeats !== undefined ? totalRemainingSeats : '—'}
+            </p>
           </Card>
           <Card className="p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Sold Out Events
             </p>
-            <p className="mt-1 text-2xl font-extrabold text-amber-600">{soldOutCount}</p>
+            <p className="mt-1 text-2xl font-extrabold text-amber-600">
+              {soldOutCount !== undefined ? soldOutCount : '—'}
+            </p>
           </Card>
         </div>
       )}
@@ -179,6 +193,18 @@ export default function AdminDashboardPage() {
               </tbody>
             </table>
           </div>
+          {data && (
+            <div className="border-t border-slate-200 px-4 pb-4">
+              <PaginationControls
+                page={data.page}
+                totalPages={data.totalPages}
+                first={data.first}
+                last={data.last}
+                onPageChange={setPage}
+                ariaLabel="Admin events pagination"
+              />
+            </div>
+          )}
         </Card>
       )}
 

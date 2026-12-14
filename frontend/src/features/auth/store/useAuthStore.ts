@@ -37,7 +37,7 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
   user: null,
-  isHydrated: false,
+  isHydrated: !hasSessionHint(),
   signedOutExplicitly: false,
   setSession: (accessToken, user) => {
     setSessionHint(true);

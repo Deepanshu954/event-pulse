@@ -3,22 +3,28 @@ import { Link } from 'react-router-dom';
 import { Ticket } from 'lucide-react';
 import { BookingCard } from '@/features/bookings/components/BookingCard';
 import { CancelBookingModal } from '@/features/bookings/components/CancelBookingModal';
-import { useMyBookingsQuery } from '@/features/bookings/hooks/useBookings';
+import {
+  useMyBookingsQuery,
+  useMyBookingsSummaryQuery,
+} from '@/features/bookings/hooks/useBookings';
 import { EmptyState, ErrorBanner, PageSkeleton } from '@/components/feedback/FeedbackStates';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 import { extractApiErrorMessage } from '@/lib/apiClient';
 import { formatCurrency } from '@/lib/formatters';
 import type { BookingItem } from '@/features/bookings/types/booking';
 
 export default function MyBookingsPage() {
+  const [page, setPage] = useState(0);
   const [selectedBooking, setSelectedBooking] = useState<BookingItem | null>(null);
-  const { data, isLoading, isError, error, refetch } = useMyBookingsQuery(0);
+  const { data, isLoading, isError, error, refetch } = useMyBookingsQuery(page);
+  const summaryQuery = useMyBookingsSummaryQuery();
 
   const bookings = data?.content ?? [];
-  const confirmedBookings = bookings.filter((b) => b.status === 'CONFIRMED');
-  const activeTickets = confirmedBookings.reduce((sum, b) => sum + b.tickets, 0);
-  const activeSpend = confirmedBookings.reduce((sum, b) => sum + b.totalPrice, 0);
+  const confirmedOrders = summaryQuery.data?.confirmedOrders;
+  const activeTickets = summaryQuery.data?.activeTicketsHeld;
+  const activeSpend = summaryQuery.data?.totalConfirmedSpend;
 
   return (
     <div className="space-y-6">
@@ -31,28 +37,30 @@ export default function MyBookingsPage() {
         </p>
       </div>
 
-      {!isLoading && !isError && bookings.length > 0 && (
+      {!isLoading && !isError && (data?.totalElements ?? bookings.length) > 0 && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Card className="p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Confirmed Orders
             </p>
             <p className="mt-1 text-2xl font-extrabold text-slate-900">
-              {confirmedBookings.length}
+              {confirmedOrders !== undefined ? confirmedOrders : '—'}
             </p>
           </Card>
           <Card className="p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Active Tickets Held
             </p>
-            <p className="mt-1 text-2xl font-extrabold text-indigo-600">{activeTickets}</p>
+            <p className="mt-1 text-2xl font-extrabold text-indigo-600">
+              {activeTickets !== undefined ? activeTickets : '—'}
+            </p>
           </Card>
           <Card className="p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Total Confirmed Value
             </p>
             <p className="mt-1 font-mono text-2xl font-extrabold text-emerald-600">
-              {formatCurrency(activeSpend)}
+              {activeSpend !== undefined ? formatCurrency(activeSpend) : '—'}
             </p>
           </Card>
         </div>
@@ -85,6 +93,16 @@ export default function MyBookingsPage() {
               onCancelClick={setSelectedBooking}
             />
           ))}
+          {data && (
+            <PaginationControls
+              page={data.page}
+              totalPages={data.totalPages}
+              first={data.first}
+              last={data.last}
+              onPageChange={setPage}
+              ariaLabel="Bookings pagination"
+            />
+          )}
         </div>
       )}
 
