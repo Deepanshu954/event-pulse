@@ -21,7 +21,7 @@ public final class FlexibleDateTimeParser {
             try {
                 LocalDate date = LocalDate.parse(trimmed);
                 return endOfDayIfDateOnly
-                        ? date.atTime(23, 59, 59, 999_000_000).atOffset(ZoneOffset.UTC)
+                        ? date.atTime(23, 59, 59, 999_999_000).atOffset(ZoneOffset.UTC)
                         : date.atStartOfDay().atOffset(ZoneOffset.UTC);
             } catch (DateTimeParseException ex) {
                 throw new IllegalArgumentException(

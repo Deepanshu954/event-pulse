@@ -16,7 +16,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("EventPulse Ticket Booking API")
-                        .version("1.0.0")
+                        .version("1.2.1")
                         .description("RESTful API for EventPulse — Event discovery, atomic seat booking, and admin management.")
                         .contact(new Contact().name("EventPulse Engineering")))
                 .components(new Components().addSecuritySchemes(

@@ -39,7 +39,6 @@ public record UpdateEventRequest(
         @Digits(integer = 10, fraction = 2, message = "Ticket price must have at most 10 integer digits and 2 decimals")
         BigDecimal ticketPrice,
 
-        @NotNull(message = "Seats available is required")
         @Min(value = 0, message = "Seats available cannot be negative")
         @Max(value = 1_000_000, message = "Seats available cannot exceed 1,000,000")
         Integer seatsAvailable

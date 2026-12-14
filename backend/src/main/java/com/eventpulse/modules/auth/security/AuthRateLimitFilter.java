@@ -1,33 +1,45 @@
 package com.eventpulse.modules.auth.security;
 
+import com.eventpulse.common.web.ProblemResponseSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Fixed-window IP rate limiter protecting authentication endpoints.
+ *
+ * <p><strong>Deployment note:</strong> Counters are maintained in process-local JVM memory with
+ * bounded eviction ({@value #HARD_CAP} entries max). Single-instance monolith deployments get full
+ * protection; horizontally scaled multi-instance deployments must front the API with a shared
+ * edge/Redis rate limiter.
+ */
 @Component
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
+    private static final int CLEANUP_THRESHOLD = 5_000;
+    private static final int HARD_CAP = 10_000;
+    private static final int OVERFLOW_EVICTION_COUNT = 2_000;
+
     private static final Set<String> RATE_LIMITED_PATHS = Set.of(
             "/api/auth/login",
-            "/api/auth/register"
+            "/api/auth/register",
+            "/api/auth/refresh"
     );
 
     private final int maxRequests;
@@ -51,7 +63,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !HttpMethod.POST.matches(request.getMethod())
-                || !RATE_LIMITED_PATHS.contains(request.getRequestURI());
+                || !RATE_LIMITED_PATHS.contains(ProblemResponseSupport.stripTrailingSlash(request.getRequestURI()));
     }
 
     @Override
@@ -60,14 +72,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        String key = resolveClientIp(request) + ":" + request.getRequestURI();
+        String normalizedPath = ProblemResponseSupport.stripTrailingSlash(request.getRequestURI());
+        String key = resolveClientIp(request) + ":" + normalizedPath;
         long currentEpochSecond = Instant.now(clock).getEpochSecond();
 
-        if (counters.size() > 5_000) {
-            counters.entrySet().removeIf(
-                    entry -> currentEpochSecond - entry.getValue().windowStart() >= windowSeconds
-            );
-        }
+        pruneIfNeeded(currentEpochSecond, key);
 
         WindowCounter updated = counters.compute(key, (k, existing) -> {
             if (existing == null || currentEpochSecond - existing.windowStart() >= windowSeconds) {
@@ -78,31 +87,45 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
         if (updated.count() > maxRequests) {
             long retryAfter = Math.max(1L, windowSeconds - (currentEpochSecond - updated.windowStart()));
-            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
             response.setHeader("Retry-After", String.valueOf(retryAfter));
-
-            ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+            ProblemResponseSupport.writeProblemResponse(
+                    request,
+                    response,
+                    objectMapper,
+                    clock,
                     HttpStatus.TOO_MANY_REQUESTS,
+                    "Too Many Requests",
+                    "rate-limit-exceeded",
                     "Too many authentication attempts. Please try again later."
             );
-            problem.setTitle("Too Many Requests");
-            problem.setType(URI.create("https://eventpulse.dev/errors/rate-limit-exceeded"));
-            problem.setInstance(URI.create(request.getRequestURI()));
-            problem.setProperty("timestamp", Instant.now(clock).toString());
-            String traceId = MDC.get("traceId");
-            if (traceId != null) {
-                problem.setProperty("traceId", traceId);
-            }
-            objectMapper.writeValue(response.getWriter(), problem);
             return;
         }
 
         filterChain.doFilter(request, response);
     }
 
+    private void pruneIfNeeded(long currentEpochSecond, String incomingKey) {
+        if (counters.size() > CLEANUP_THRESHOLD) {
+            counters.entrySet().removeIf(
+                    entry -> currentEpochSecond - entry.getValue().windowStart() >= windowSeconds
+            );
+        }
+        if (counters.size() >= HARD_CAP && !counters.containsKey(incomingKey)) {
+            List<String> oldestKeys = counters.entrySet().stream()
+                    .sorted(Comparator.comparingLong(e -> e.getValue().windowStart()))
+                    .limit(OVERFLOW_EVICTION_COUNT)
+                    .map(Map.Entry::getKey)
+                    .toList();
+            oldestKeys.forEach(counters::remove);
+        }
+    }
+
+    int getTrackedKeyCount() {
+        return counters.size();
+    }
+
     private String resolveClientIp(HttpServletRequest request) {
-        // Rely on request.getRemoteAddr() (rewritten safely only when behind trusted proxies via forward-headers-strategy)
+        // Relies on request.getRemoteAddr() rewritten strictly by Tomcat RemoteIpValve for trusted proxies.
         return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
 

@@ -13,7 +13,7 @@
 
     <groupId>com.eventpulse</groupId>
     <artifactId>eventpulse-backend</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>1.2.1</version>
     <name>eventpulse-backend</name>
     <description>EventPulse Event Ticket Booking System REST API</description>
 

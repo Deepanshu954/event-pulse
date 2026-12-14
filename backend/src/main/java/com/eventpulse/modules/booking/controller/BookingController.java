@@ -4,6 +4,8 @@ import com.eventpulse.common.dto.PageResponse;
 import com.eventpulse.modules.auth.security.AuthenticatedUser;
 import com.eventpulse.modules.booking.dto.BookTicketsRequest;
 import com.eventpulse.modules.booking.dto.BookingResponse;
+import com.eventpulse.modules.booking.dto.BookingSummaryResponse;
+import com.eventpulse.modules.booking.service.BookingResult;
 import com.eventpulse.modules.booking.service.BookingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,10 +44,16 @@ public class BookingController {
     public ResponseEntity<BookingResponse> bookTickets(
             @PathVariable UUID id,
             @Valid @RequestBody BookTicketsRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @AuthenticationPrincipal AuthenticatedUser currentUser
     ) {
-        BookingResponse booking = bookingService.bookTickets(id, currentUser.id(), request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(booking);
+        BookingResult result = bookingService.bookTicketsIdempotent(id, currentUser.id(), request, idempotencyKey);
+        if (result.replayed()) {
+            return ResponseEntity.ok()
+                    .header("X-Idempotency-Replayed", "true")
+                    .body(result.booking());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(result.booking());
     }
 
     @GetMapping("/bookings/me")
@@ -54,6 +63,14 @@ public class BookingController {
             @PageableDefault(size = 20, sort = "bookedAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(bookingService.getMyBookings(currentUser.id(), pageable));
+    }
+
+    @GetMapping("/bookings/me/summary")
+    @Operation(summary = "Retrieve server-wide confirmed booking totals for the logged-in user")
+    public ResponseEntity<BookingSummaryResponse> getMyBookingsSummary(
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        return ResponseEntity.ok(bookingService.getMyBookingsSummary(currentUser.id()));
     }
 
     @PostMapping("/bookings/{id}/cancel")

@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -62,5 +63,15 @@ public interface EventRepository extends JpaRepository<Event, UUID>, JpaSpecific
             FROM Event e
             WHERE e.deletedAt IS NULL
             """)
-    Page<Event> findAllActive(@Param("pageable") Pageable pageable);
+    Page<Event> findAllActive(Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(e),
+                   COALESCE(SUM(e.seatsAvailable), 0),
+                   COALESCE(SUM(CASE WHEN e.seatsAvailable = 0 THEN 1 ELSE 0 END), 0)
+            FROM Event e
+            WHERE e.deletedAt IS NULL
+              AND (:includePast = true OR e.eventDateTime > :now)
+            """)
+    List<Object[]> summarizeActiveEventsRaw(@Param("includePast") boolean includePast, @Param("now") OffsetDateTime now);
 }

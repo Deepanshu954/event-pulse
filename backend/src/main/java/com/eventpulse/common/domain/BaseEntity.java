@@ -29,7 +29,7 @@ public abstract class BaseEntity {
 
     @Version
     @Column(name = "version", nullable = false)
-    private Long version = 0L;
+    private Long version;
 
     @PrePersist
     protected void onCreate() {

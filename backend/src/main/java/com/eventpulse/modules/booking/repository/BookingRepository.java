@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,4 +34,17 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             WHERE b.id = :id
             """)
     Optional<Booking> findWithUserAndEventByIdForUpdate(@Param("id") UUID id);
+
+    @Query(value = "SELECT nextval('booking_reference_seq')", nativeQuery = true)
+    long nextBookingSequence();
+
+    @Query("""
+            SELECT COUNT(b),
+                   COALESCE(SUM(b.tickets), 0),
+                   COALESCE(SUM(b.totalPrice), 0)
+            FROM Booking b
+            WHERE b.user.id = :userId
+              AND b.status = com.eventpulse.modules.booking.domain.BookingStatus.CONFIRMED
+            """)
+    List<Object[]> summarizeConfirmedByUserIdRaw(@Param("userId") UUID userId);
 }

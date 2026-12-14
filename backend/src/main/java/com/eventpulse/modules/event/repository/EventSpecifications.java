@@ -23,12 +23,10 @@ public final class EventSpecifications {
 
             if (criteria != null) {
                 if (hasText(criteria.name())) {
-                    String pattern = "%" + criteria.name().trim().toLowerCase(Locale.ROOT) + "%";
-                    predicates.add(cb.like(cb.lower(root.get("name")), pattern));
+                    predicates.add(cb.like(cb.lower(root.get("name")), toContainsLikePattern(criteria.name()), '\\'));
                 }
                 if (hasText(criteria.venue())) {
-                    String pattern = "%" + criteria.venue().trim().toLowerCase(Locale.ROOT) + "%";
-                    predicates.add(cb.like(cb.lower(root.get("venue")), pattern));
+                    predicates.add(cb.like(cb.lower(root.get("venue")), toContainsLikePattern(criteria.venue()), '\\'));
                 }
                 if (criteria.category() != null) {
                     predicates.add(cb.equal(root.get("category"), criteria.category()));
@@ -49,6 +47,15 @@ public final class EventSpecifications {
 
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
+
+    private static String toContainsLikePattern(String rawInput) {
+        String escaped = rawInput.trim()
+                .toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 
     private static boolean hasText(String value) {

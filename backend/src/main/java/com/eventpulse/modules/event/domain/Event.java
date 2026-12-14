@@ -88,19 +88,15 @@ public class Event extends BaseEntity {
         return code.trim().toUpperCase(Locale.ROOT);
     }
 
-    public void updateDetails(
+    public void updateMetadata(
             String eventCode,
             String name,
             String description,
             String venue,
             EventCategory category,
             OffsetDateTime eventDateTime,
-            BigDecimal ticketPrice,
-            int seatsAvailable
+            BigDecimal ticketPrice
     ) {
-        if (seatsAvailable < 0) {
-            throw new IllegalArgumentException("Seats available cannot be negative.");
-        }
         this.eventCode = normalizeCode(eventCode);
         this.name = Objects.requireNonNull(name, "name is required").trim();
         this.description = description != null && !description.isBlank() ? description.trim() : null;
@@ -108,10 +104,27 @@ public class Event extends BaseEntity {
         this.category = Objects.requireNonNull(category, "category is required");
         this.eventDateTime = Objects.requireNonNull(eventDateTime, "eventDateTime is required");
         this.ticketPrice = validatePrice(ticketPrice);
-        this.seatsAvailable = seatsAvailable;
-        if (seatsAvailable > this.totalSeats) {
-            this.totalSeats = seatsAvailable;
+    }
+
+    /**
+     * Adjusts capacity only when no confirmed bookings are active against the event.
+     */
+    public void resetUnbookedCapacity(int newCapacity) {
+        if (newCapacity < 0) {
+            throw new IllegalArgumentException("Seats available cannot be negative.");
         }
+        int bookedSeats = getBookedSeatsCount();
+        if (bookedSeats > 0) {
+            throw new BusinessConflictException(
+                    "Cannot replace inventory while " + bookedSeats + " booked seat(s) exist. Use add-seats instead."
+            );
+        }
+        this.seatsAvailable = newCapacity;
+        this.totalSeats = newCapacity;
+    }
+
+    public int getBookedSeatsCount() {
+        return Math.max(0, this.totalSeats - this.seatsAvailable);
     }
 
     public void reserveSeats(int tickets) {
@@ -130,14 +143,16 @@ public class Event extends BaseEntity {
         if (tickets < 1) {
             throw new IllegalArgumentException("Returned ticket count must be at least 1.");
         }
+        int restored;
         try {
-            this.seatsAvailable = Math.addExact(this.seatsAvailable, tickets);
+            restored = Math.addExact(this.seatsAvailable, tickets);
         } catch (ArithmeticException ex) {
             throw new IllegalArgumentException("Seat count exceeds supported maximum.");
         }
-        if (this.seatsAvailable > this.totalSeats) {
-            this.totalSeats = this.seatsAvailable;
+        if (restored > this.totalSeats) {
+            throw new BusinessConflictException("Cannot release seats beyond total event capacity.");
         }
+        this.seatsAvailable = restored;
     }
 
     public void addSeats(int additionalSeats) {

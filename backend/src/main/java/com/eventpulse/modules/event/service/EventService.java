@@ -5,6 +5,7 @@ import com.eventpulse.common.exception.BusinessConflictException;
 import com.eventpulse.common.exception.ResourceNotFoundException;
 import com.eventpulse.modules.event.domain.Event;
 import com.eventpulse.modules.event.dto.AddSeatsRequest;
+import com.eventpulse.modules.event.dto.AdminEventSummaryResponse;
 import com.eventpulse.modules.event.dto.CreateEventRequest;
 import com.eventpulse.modules.event.dto.EventResponse;
 import com.eventpulse.modules.event.dto.EventSearchCriteria;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -98,24 +100,32 @@ public class EventService {
 
     @Transactional(rollbackFor = Exception.class)
     public EventResponse updateEvent(UUID eventId, UpdateEventRequest request) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
         Event event = eventRepository.findActiveByIdForUpdate(eventId)
                 .orElseThrow(() -> new ResourceNotFoundException("Event not found."));
+
+        if (!event.hasStarted(now) && !request.eventDateTime().isAfter(now)) {
+            throw new BusinessConflictException("Upcoming event date and time must remain in the future.");
+        }
 
         String normalizedCode = Event.normalizeCode(request.eventCode());
         if (eventRepository.existsActiveByEventCodeAndIdNot(normalizedCode, eventId)) {
             throw new BusinessConflictException("Event code '" + normalizedCode + "' already exists.");
         }
 
-        event.updateDetails(
+        event.updateMetadata(
                 normalizedCode,
                 request.name(),
                 request.description(),
                 request.venue(),
                 request.category(),
                 request.eventDateTime(),
-                request.ticketPrice(),
-                request.seatsAvailable()
+                request.ticketPrice()
         );
+
+        if (request.seatsAvailable() != null && request.seatsAvailable() != event.getSeatsAvailable()) {
+            event.resetUnbookedCapacity(request.seatsAvailable());
+        }
 
         log.info("Updated eventId={} eventCode={}", event.getId(), event.getEventCode());
         return eventMapper.toResponse(event);
@@ -147,5 +157,17 @@ public class EventService {
         }
         return PageResponse.from(eventRepository.findAllUpcoming(OffsetDateTime.now(clock), pageable)
                 .map(eventMapper::toResponse));
+    }
+
+    public AdminEventSummaryResponse summarizeEventsForAdmin(boolean includePast) {
+        List<Object[]> rows = eventRepository.summarizeActiveEventsRaw(includePast, OffsetDateTime.now(clock));
+        if (rows == null || rows.isEmpty()) {
+            return new AdminEventSummaryResponse(0L, 0L, 0L);
+        }
+        Object[] row = rows.getFirst();
+        long totalEvents = row[0] != null ? ((Number) row[0]).longValue() : 0L;
+        long totalAvailableSeats = row[1] != null ? ((Number) row[1]).longValue() : 0L;
+        long soldOutEvents = row[2] != null ? ((Number) row[2]).longValue() : 0L;
+        return new AdminEventSummaryResponse(totalEvents, totalAvailableSeats, soldOutEvents);
     }
 }

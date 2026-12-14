@@ -40,10 +40,14 @@ public class User extends BaseEntity {
 
     public User(String fullName, String email, String passwordHash, Role role) {
         this.fullName = Objects.requireNonNull(fullName, "fullName is required").trim();
-        this.email = Objects.requireNonNull(email, "email is required").trim().toLowerCase(Locale.ROOT);
+        this.email = normalizeEmail(email);
         this.passwordHash = Objects.requireNonNull(passwordHash, "passwordHash is required");
         this.role = Objects.requireNonNull(role, "role is required");
         this.failedLoginAttempts = 0;
+    }
+
+    public static String normalizeEmail(String rawEmail) {
+        return Objects.requireNonNull(rawEmail, "email is required").trim().toLowerCase(Locale.ROOT);
     }
 
     public boolean isLocked(OffsetDateTime now) {

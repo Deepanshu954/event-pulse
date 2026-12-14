@@ -1,5 +1,6 @@
 package com.eventpulse.common.exception;
 
+import com.eventpulse.common.web.ProblemResponseSupport;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +28,6 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import java.net.URI;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -35,7 +35,6 @@ import java.util.Map;
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String ERROR_BASE_URI = "https://eventpulse.dev/errors/";
 
     private final Clock clock;
 
@@ -137,7 +136,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed.");
         problem.setTitle("Validation Error");
-        problem.setType(URI.create(ERROR_BASE_URI + "validation-error"));
+        problem.setType(URI.create(ProblemResponseSupport.ERROR_BASE_URI + "validation-error"));
         enrichMetadata(problem, extractRequest(request));
 
         Map<String, String> errors = new LinkedHashMap<>();
@@ -160,7 +159,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Malformed JSON payload or invalid field format."
         );
         problem.setTitle("Malformed Request");
-        problem.setType(URI.create(ERROR_BASE_URI + "malformed-request"));
+        problem.setType(URI.create(ProblemResponseSupport.ERROR_BASE_URI + "malformed-request"));
         enrichMetadata(problem, extractRequest(request));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
     }
@@ -197,11 +196,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             String detail,
             HttpServletRequest request
     ) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setTitle(title);
-        problem.setType(URI.create(ERROR_BASE_URI + errorSlug));
-        enrichMetadata(problem, request);
-        return problem;
+        return ProblemResponseSupport.buildProblem(status, title, errorSlug, detail, request, clock);
     }
 
     private HttpServletRequest extractRequest(WebRequest request) {
@@ -209,13 +204,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private void enrichMetadata(ProblemDetail problem, HttpServletRequest request) {
-        String traceId = MDC.get("traceId");
-        if (traceId != null && !traceId.isBlank()) {
-            problem.setProperty("traceId", traceId);
-        }
-        problem.setProperty("timestamp", Instant.now(clock).toString());
-        if (request != null) {
-            problem.setInstance(URI.create(request.getRequestURI()));
-        }
+        ProblemResponseSupport.enrichMetadata(problem, request, clock);
     }
 }

@@ -95,7 +95,7 @@ public class AuthService {
 
     @Transactional(rollbackFor = Exception.class)
     public AuthResult register(RegisterRequest request) {
-        String normalizedEmail = normalizeEmail(request.email());
+        String normalizedEmail = User.normalizeEmail(request.email());
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new BusinessConflictException("An account with this email is already registered.");
         }
@@ -113,7 +113,7 @@ public class AuthService {
 
     @Transactional(noRollbackFor = {BadCredentialsException.class, AccountLockedException.class})
     public AuthResult login(LoginRequest request) {
-        String normalizedEmail = normalizeEmail(request.email());
+        String normalizedEmail = User.normalizeEmail(request.email());
         OffsetDateTime now = OffsetDateTime.now(clock);
 
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
@@ -183,8 +183,7 @@ public class AuthService {
             return;
         }
         String tokenHash = TokenHashUtil.sha256Hex(rawRefreshToken);
-        refreshTokenRepository.findWithUserByTokenHash(tokenHash)
-                .ifPresent(token -> token.revoke(OffsetDateTime.now(clock)));
+        refreshTokenRepository.revokeByTokenHash(tokenHash, OffsetDateTime.now(clock));
     }
 
     private AuthResult issueAuthTokens(User user) {
@@ -212,9 +211,5 @@ public class AuthService {
                 new UserSummaryResponse(user.getId(), user.getFullName(), user.getEmail(), user.getRole())
         );
         return new AuthResult(response, rawRefreshToken);
-    }
-
-    private String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -1,6 +1,7 @@
 package com.eventpulse.modules.event.controller;
 
 import com.eventpulse.common.dto.PageResponse;
+import com.eventpulse.modules.event.dto.AdminEventSummaryResponse;
 import com.eventpulse.modules.event.dto.EventResponse;
 import com.eventpulse.modules.event.service.EventService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,5 +37,13 @@ public class AdminEventController {
             @PageableDefault(size = 20, sort = "eventDateTime", direction = Sort.Direction.ASC) Pageable pageable
     ) {
         return ResponseEntity.ok(eventService.listEventsForAdmin(includePast, pageable));
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "Retrieve server-wide inventory summary metrics for admin dashboard")
+    public ResponseEntity<AdminEventSummaryResponse> summarizeAdminEvents(
+            @RequestParam(defaultValue = "true") boolean includePast
+    ) {
+        return ResponseEntity.ok(eventService.summarizeEventsForAdmin(includePast));
     }
 }

@@ -15,7 +15,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +28,20 @@ public class JwtService {
     private static final String CLAIM_EMAIL = "email";
     private static final String CLAIM_NAME = "name";
     private static final String CLAIM_ROLE = "role";
+    private static final List<String> PLACEHOLDER_MARKERS = List.of(
+            "change-this",
+            "changeme",
+            "dev-only",
+            "example",
+            "replace-with",
+            "replace_with",
+            "placeholder",
+            "insecure",
+            "default-secret",
+            "test-secret"
+    );
+    private static final int MIN_PROD_DISTINCT_CHARS = 10;
+    private static final double MIN_PROD_SHANNON_ENTROPY = 3.2d;
 
     private final SecretKey signingKey;
     private final long accessTokenTtlSeconds;
@@ -41,14 +58,38 @@ public class JwtService {
             throw new IllegalArgumentException("JWT secret must be at least 64 bytes for HS256 security.");
         }
         if (environment != null && environment.matchesProfiles("prod")) {
-            String lower = secret.toLowerCase(Locale.ROOT);
-            if (lower.contains("change-this") || lower.contains("dev-only") || lower.contains("example")) {
-                throw new IllegalStateException("Production JWT secret must not use a placeholder value.");
-            }
+            validateProductionSecret(secret);
         }
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.accessTokenTtlSeconds = accessTokenTtlSeconds;
         this.clock = clock;
+    }
+
+    private static void validateProductionSecret(String secret) {
+        String lower = secret.toLowerCase(Locale.ROOT);
+        for (String marker : PLACEHOLDER_MARKERS) {
+            if (lower.contains(marker)) {
+                throw new IllegalStateException("Production JWT secret must not use a placeholder value.");
+            }
+        }
+        long distinctChars = secret.chars().distinct().count();
+        if (distinctChars < MIN_PROD_DISTINCT_CHARS || shannonEntropyBitsPerChar(secret) < MIN_PROD_SHANNON_ENTROPY) {
+            throw new IllegalStateException(
+                    "Production JWT secret has insufficient entropy; provide a cryptographically random 64+ character secret."
+            );
+        }
+    }
+
+    private static double shannonEntropyBitsPerChar(String value) {
+        Map<Integer, Integer> frequencies = new HashMap<>();
+        value.codePoints().forEach(cp -> frequencies.merge(cp, 1, Integer::sum));
+        double length = value.codePointCount(0, value.length());
+        double entropy = 0.0d;
+        for (int count : frequencies.values()) {
+            double probability = count / length;
+            entropy -= probability * (Math.log(probability) / Math.log(2.0d));
+        }
+        return entropy;
     }
 
     public JwtService(String secret, long accessTokenTtlSeconds, Clock clock) {
@@ -82,10 +123,16 @@ public class JwtService {
                     .parseSignedClaims(token)
                     .getPayload();
 
-            UUID userId = UUID.fromString(claims.getSubject());
+            String subject = claims.getSubject();
             String email = claims.get(CLAIM_EMAIL, String.class);
             String fullName = claims.get(CLAIM_NAME, String.class);
-            Role role = Role.valueOf(claims.get(CLAIM_ROLE, String.class));
+            String roleName = claims.get(CLAIM_ROLE, String.class);
+            if (subject == null || email == null || fullName == null || roleName == null) {
+                return Optional.empty();
+            }
+
+            UUID userId = UUID.fromString(subject);
+            Role role = Role.valueOf(roleName);
 
             return Optional.of(new AuthenticatedUser(userId, email, fullName, role));
         } catch (JwtException | IllegalArgumentException ex) {
