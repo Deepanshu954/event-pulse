@@ -397,4 +397,61 @@ class EventBookingConcurrencyIT {
         assertThat(references.stream().distinct().count()).isEqualTo(25L);
         assertThat(eventRepository.findById(event.getId()).orElseThrow().getSeatsAvailable()).isZero();
     }
+
+    @Test
+    void keepsTheSeatCountWhenCancellationsAndBookingsHappenAtTheSameTime() throws InterruptedException {
+        int pairs = 20;
+        int seats = 100;
+        User user = userRepository.save(new User(
+                "Cancel Race User",
+                "cancel-race-" + UUID.randomUUID() + "@eventpulse.dev",
+                passwordEncoder.encode("Pass1234!"),
+                Role.USER
+        ));
+        Event event = eventRepository.save(new Event(
+                "EVT-RACE-" + UUID.randomUUID().toString().substring(0, 6),
+                "Cancel Race",
+                "Bookings and cancellations at once",
+                "Main Hall",
+                EventCategory.CONCERT,
+                OffsetDateTime.now(ZoneOffset.UTC).plusDays(9),
+                new BigDecimal("10.00"),
+                seats,
+                null
+        ));
+        List<UUID> toCancel = new ArrayList<>();
+        for (int i = 0; i < pairs; i++) {
+            toCancel.add(bookingService.bookTickets(event.getId(), user.getId(), new BookTicketsRequest(1)).id());
+        }
+
+        // Every cancellation returns one seat while a new booking takes one.
+        ExecutorService executor = Executors.newFixedThreadPool(8);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(2 * pairs);
+        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+        for (UUID bookingId : toCancel) {
+            for (Runnable action : List.<Runnable>of(
+                    () -> bookingService.cancelBooking(bookingId, user.getId()),
+                    () -> bookingService.bookTickets(event.getId(), user.getId(), new BookTicketsRequest(1))
+            )) {
+                executor.submit(() -> {
+                    try {
+                        start.await();
+                        action.run();
+                    } catch (Throwable t) {
+                        errors.add(t);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+        }
+        start.countDown();
+        assertThat(done.await(60, TimeUnit.SECONDS)).isTrue();
+        executor.shutdownNow();
+
+        assertThat(errors).isEmpty();
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getSeatsAvailable())
+                .isEqualTo(seats - pairs);
+    }
 }
